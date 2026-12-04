@@ -10,5 +10,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - run: python -m py_compile asar.py audit.py desktop.py gui.py install.py localization.py reviewed.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m py_compile asar.py audit.py desktop.py gui.py install.py inspect_native.py localization.py reviewed.py surfaces.py
       - run: python -X utf8 -m unittest -v
+      - run: python -m pip install pyinstaller==6.22.3
+      - run: ./build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/Vivo-Russian-Kit-*-Windows-x64.zip
+            dist/Vivo-Russian-Kit-*-Windows-x64.zip.sha256
