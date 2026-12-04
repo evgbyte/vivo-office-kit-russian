@@ -206,7 +206,7 @@ class WindowsTests(unittest.TestCase):
 
             with patch("install.no_processes"), patch("install.os.replace", side_effect=interrupt):
                 with self.assertRaises(KeyboardInterrupt):
-                    tx.apply({"a": (lambda p: p.write_bytes(b"after"), sha(target))}, print)
+                    tx.apply({"a": (lambda p: p.write_bytes(b"after"), sha(target))}, lambda _: None)
             self.assertTrue(tx.journal.exists())
             self.assertTrue(tx.recover())
             self.assertEqual(target.read_bytes(), b"before")

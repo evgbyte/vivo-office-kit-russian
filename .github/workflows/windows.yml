@@ -11,4 +11,4 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m py_compile asar.py audit.py desktop.py gui.py install.py localization.py reviewed.py
-      - run: python -m unittest -v
+      - run: python -X utf8 -m unittest -v
