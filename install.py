@@ -16,7 +16,8 @@ import uuid
 from asar import MAIN, CONTROL, ORIGINAL, ENGLISH, build, sha
 
 PREVIOUS_RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
-RUSSIAN = {MAIN: "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
+ALPHA_01_MAIN = "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6"
+RUSSIAN = {MAIN: "6b14787381885b3262e1efdf6d1458cbbd29d7b36800c794c4df25697b996d8c", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
     "en": ("en_US", "1033", "vus"),
@@ -54,8 +55,14 @@ def no_processes():
     system = Path(os.environ["SystemRoot"]) / "System32"
     result = subprocess.run([system / "tasklist.exe", "/FO", "CSV", "/NH"],
                             capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    if re.search(rb'^"(?:pcsuite_?|vivocontrol)\.exe"', result.stdout, re.I | re.M):
-        raise RuntimeError("Закройте Office Kit и VivoControl, включая значок в области уведомлений")
+    if re.search(rb'^"(?:pcsuite_?|vivocontrol|vivoscreen(?:launcher)?)\.exe"', result.stdout, re.I | re.M):
+        raise RuntimeError("Закройте Office Kit, VivoControl и окно трансляции. Если телефон запускает программу снова, временно разорвите подключение.")
+
+def require_space(folder, required):
+    free = shutil.disk_usage(folder).free
+    if free < required:
+        raise OSError(f"Недостаточно места: нужно {required / 1024**3:.2f} ГБ, доступно {free / 1024**3:.2f} ГБ")
+
 
 def probe(path):
     if path.is_symlink() or not path.is_file():
@@ -167,7 +174,12 @@ class Transaction:
                 for key, (expected, after) in entries.items():
                     path = self.paths[key]
                     if after != expected:
+                        no_processes()
+                        probe(path)
+                        if sha(path) != expected:
+                            raise ValueError(f"Файл изменился перед записью: {path.name}")
                         os.replace(self.sidecar(path, stamp, "after"), path)
+                        log(f"Файл заменён: {key}")
                         if sha(path) != after:
                             raise ValueError("Проверка после записи не пройдена: " + path.name)
             except Exception:
@@ -204,9 +216,15 @@ def operate(root, profile, mode, log=print):
         for key, relative in (("main", MAIN), ("control", CONTROL)):
             allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative]}
             if relative == MAIN:
-                allowed.add(PREVIOUS_RUSSIAN)
+                allowed.update((PREVIOUS_RUSSIAN, ALPHA_01_MAIN))
             if versions[key] not in allowed:
                 raise ValueError(f"Неподдерживаемый архив {key}. Нужна проверенная версия 7.0.6")
+        archive_bytes = sum(paths[k].stat().st_size for k in ("main", "control"))
+        settings_bytes = sum(paths[k].stat().st_size for k in ("ini", "json"))
+        log("Проверяю свободное место")
+        # Persistent backups, rollback copies and rebuilt ASARs can coexist.
+        require_space(root, 5 * archive_bytes + 4 * settings_bytes)
+        require_space(profile, 4 * settings_bytes)
         log("Создаю или проверяю резервные копии архивов")
         originals = {}
         english = {}
@@ -262,3 +280,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

@@ -1,4 +1,4 @@
-# Vivo Russian Kit · v0.1.0-alpha
+# Vivo Russian Kit · v0.2.0-alpha
 
 [Русский README](README.md)
 
@@ -6,7 +6,7 @@ An experimental Russian localization patch for the **China edition of Vivo Offic
 
 ## Use the portable installer
 
-1. Download the Windows x64 ZIP from [v0.1.0-alpha](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.1.0-alpha) and extract the entire folder. Python and Tcl/Tk are bundled. Keep `_internal` beside `Vivo Russian Kit.exe`.
+1. Download the Windows x64 ZIP from [v0.2.0-alpha](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.2.0-alpha) and extract the entire folder. Python and Tcl/Tk are bundled. Keep `_internal` beside `Vivo Russian Kit.exe`.
 2. Launch Vivo Office Kit once under your usual Windows account, then close Office Kit and VivoControl, including their system tray windows.
 3. Run `Vivo Russian Kit.exe` as administrator under that same Windows account. Select the Vivo installation folder if prompted.
 4. Choose **Установить русский** (Install Russian). After the installer reports success, open Vivo Office Kit manually.
@@ -36,3 +36,6 @@ Add both READMEs and [LICENSE](LICENSE) to `dist/Vivo Russian Kit`. Include the 
 ## Credits and privacy
 
 Three locale-guard patterns were adapted from DrDolomite's MIT-licensed [vivo-office-kit-english](https://github.com/dr-dolomite/vivo-office-kit-english). The upstream copyright notice and MIT license are retained in [LICENSE](LICENSE). Some supplemental strings were translated offline with [Argos Translate](https://github.com/argosopentech/argos-translate) zh→en and en→ru models. No model files, Vivo archives, user profiles, credentials or backups are distributed. Please remove private details before sharing screenshots or issue reports.
+
+[CHANGELOG](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Known issues and verification](VALIDATION.md)
+

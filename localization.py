@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from reviewed import LABELS, POLISH, patch_reviewed
 from audit import MODULES, LITERAL, ESCAPE, unescape
 
 ELECTRON = "dist/electron/"
@@ -16,7 +17,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.1.0-alpha"
+VERSION = "v0.2.0-alpha"
 
 def tokens(text):
     return Counter(PLACEHOLDER.findall(text))
@@ -45,6 +46,8 @@ def supplement(base, russian, translate):
         translated = translate(base)
         if translated is not None and tokens(base) == tokens(translated):
             return translated
+    if isinstance(russian, str):
+        return POLISH.get(russian, russian)
     return base if russian is None else russian
 
 def dictionary_key(text):
@@ -165,10 +168,10 @@ def changes_for(archive, control):
         if "offset" not in entry or not scope(filename, control):
             continue
         data = changes[filename] if filename in changes else archive.read(filename)
-        if b'._v("' not in data and b'placeholder:"' not in data:
-            continue
         text = data.decode()
-        patched = patch_visible(text, translate)
+        patched = patch_visible(text, lambda value: LABELS.get(value) or translate(value))
+        if not control:
+            patched = patch_reviewed(filename, patched)
         if patched != text:
             changes[filename] = patched.encode()
     return changes

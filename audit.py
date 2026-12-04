@@ -79,7 +79,23 @@ def audit(path):
             for name in sorted(base.keys() | ru.keys()):
                 print(name, tag, *compare(base.get(name, {}), ru.get(name, {})))
 
+def visible_candidates(path):
+    from localization import VISIBLE, scope, HAN
+    with path.open("rb") as file:
+        archive = Asar(file)
+        control = "dist/assets/lang/vru.json" in archive.entries
+        for name, entry in sorted(archive.entries.items()):
+            if "offset" not in entry or not scope(name, control):
+                continue
+            count = sum(bool(HAN.search(match["literal"]))
+                        for match in VISIBLE.finditer(archive.read(name).decode()))
+            if count:
+                print(f"{count:5} {name}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    audit(parser.parse_args().archive)
+    parser.add_argument("--visible", action="store_true")
+    args = parser.parse_args()
+    (visible_candidates if args.visible else audit)(args.archive)

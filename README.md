@@ -1,4 +1,4 @@
-# Vivo Russian Kit · v0.1.0-alpha
+# Vivo Russian Kit · v0.2.0-alpha
 
 [English README](README.en.md)
 
@@ -6,7 +6,7 @@
 
 ## Установка и возврат языка
 
-1. Скачайте ZIP для Windows x64 из [релиза v0.1.0-alpha](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.1.0-alpha) и распакуйте его целиком. Python и Tcl/Tk уже в комплекте. Папка `_internal` должна лежать рядом с `Vivo Russian Kit.exe`.
+1. Скачайте ZIP для Windows x64 из [релиза v0.2.0-alpha](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.2.0-alpha) и распакуйте его целиком. Python и Tcl/Tk уже в комплекте. Папка `_internal` должна лежать рядом с `Vivo Russian Kit.exe`.
 2. Убедитесь, что Vivo Office Kit хотя бы раз запускался в вашей учётной записи Windows. Полностью закройте Office Kit и VivoControl, включая значки в области уведомлений.
 3. Запустите `Vivo Russian Kit.exe` от имени администратора под той же учётной записью, которой пользуется Vivo. При необходимости укажите папку установки программы.
 4. Нажмите **Установить русский**. После сообщения об успехе запустите Office Kit вручную.
@@ -52,3 +52,6 @@ python .\audit.py "C:\Program Files (x86)\pcsuite\resources\app.asar.en-kit.bak"
 Три шаблона переключения языка адаптированы из [vivo-office-kit-english](https://github.com/dr-dolomite/vivo-office-kit-english). В исходном ZIP была лицензия MIT и уведомление `Copyright (c) 2026 DrDolomite`. Лицензия и уведомление сохранены в [LICENSE](LICENSE). Часть переводов подготовлена локально с моделями [Argos Translate](https://github.com/argosopentech/argos-translate) zh→en и en→ru. В репозитории и в релизе отсутствуют модели, архивы Vivo, файлы профиля, данные авторизации и резервные копии.
 
 О проблемах можно сообщать с указанием версии, экрана и шагов. Перед публикацией скриншотов удалите данные аккаунта, устройства и личных файлов.
+
+[CHANGELOG](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Known issues and verification](VALIDATION.md)
+

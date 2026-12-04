@@ -51,6 +51,23 @@ class LocalizationTests(unittest.TestCase):
         self.assertIn('view._v("Поиск")', patched)
         self.assertIn('placeholder:"Поиск"', patched)
 
+class Release02Tests(unittest.TestCase):
+    def test_record_display_labels_keep_ids_and_icons(self):
+        from reviewed import patch_reviewed
+        source = 'const menu=[{id:"call",label:"电话",icon:"call",code:3}];const code="电话";'
+        result = patch_reviewed("dist/electron/app-modules.js", source)
+        self.assertIn('id:"call",label:"Телефонные разговоры",icon:"call",code:3', result)
+        self.assertIn('const code="电话"', result)
+        self.assertEqual(patch_reviewed("dist/electron/main.js", source), source)
+
+    def test_insufficient_free_space(self):
+        from install import require_space
+        from types import SimpleNamespace
+        with patch("install.shutil.disk_usage", return_value=SimpleNamespace(free=10)):
+            with self.assertRaisesRegex(OSError, "Недостаточно места"):
+                require_space(Path("."), 11)
+            require_space(Path("."), 10)
+
 class SettingsTests(unittest.TestCase):
     def test_ini_sections_and_bom(self):
         data = b"\xef\xbb\xbf[PCSuite]\r\nLanguageTag=en_US\r\n[Other]\r\nLanguageTag=en_US\r\n"

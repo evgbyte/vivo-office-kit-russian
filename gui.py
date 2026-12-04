@@ -4,10 +4,26 @@ import os
 from pathlib import Path
 import queue
 import threading
+import winreg
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from install import operate
+
+def find_installation():
+    default = Path(os.environ["ProgramFiles(x86)"]) / "pcsuite"
+    for view in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\pcsuite",
+                                0, winreg.KEY_READ | view) as key:
+                folder = Path(winreg.QueryValueEx(key, "InstallLocation")[0].strip('"'))
+                if (folder / "resources" / "app.asar").is_file():
+                    return folder
+        except (OSError, ValueError):
+            continue
+    return default
+
 
 def main():
     root = tk.Tk()
@@ -20,7 +36,7 @@ def main():
     ttk.Label(panel, text="Vivo Office Kit 7.0.6 · смена языка").grid(row=0, columnspan=2, sticky="w")
     ttk.Label(panel, text="Перед сменой языка полностью закройте Office Kit и VivoControl.").grid(
         row=1, columnspan=2, sticky="w", pady=(6, 12))
-    location = tk.StringVar(value=str(Path(os.environ["ProgramFiles(x86)"]) / "pcsuite"))
+    location = tk.StringVar(value=str(find_installation()))
     actions = []
     entry = ttk.Entry(panel, textvariable=location)
     entry.grid(row=2, column=0, sticky="ew")
@@ -36,6 +52,8 @@ def main():
     buttons.grid(row=3, columnspan=2, sticky="w", pady=12)
     status = tk.Text(panel, height=8, state="disabled", wrap="word")
     status.grid(row=4, columnspan=2, sticky="nsew")
+    progress = ttk.Progressbar(panel, mode="indeterminate")
+    progress.grid(row=5, columnspan=2, sticky="ew", pady=(8, 0))
     events = queue.Queue()
     working = False
 
@@ -53,6 +71,7 @@ def main():
         folder = Path(location.get()).resolve()
         profile = Path(os.environ["APPDATA"]) / "pcsuite"
         working = True
+        progress.start(15)
         for widget in [entry, browse_button, *actions]:
             widget.configure(state="disabled")
 
@@ -72,6 +91,7 @@ def main():
             item = events.get_nowait()
             if item is None:
                 working = False
+                progress.stop()
                 for widget in [entry, browse_button, *actions]:
                     widget.configure(state="normal")
             else:
