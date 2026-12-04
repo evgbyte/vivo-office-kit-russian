@@ -1,4 +1,4 @@
-# Vivo Russian Kit · v0.4.0-alpha
+# Vivo Russian Kit · v0.5.0-alpha
 
 [Русский README](README.md)
 
@@ -6,7 +6,7 @@ An experimental Russian localization patch for the **China edition of Vivo Offic
 
 ## Use the portable installer
 
-1. Download the Windows x64 ZIP from the v0.4.0-alpha draft release and extract the entire folder. Python and Tcl/Tk are bundled. Keep `_internal` beside `Vivo Russian Kit.exe`.
+1. Download the Windows x64 ZIP from the v0.5.0-alpha draft release and extract the entire folder. Python and Tcl/Tk are bundled. Keep `_internal` beside `Vivo Russian Kit.exe`.
 2. Launch Vivo Office Kit once under your usual Windows account, then close Office Kit and VivoControl, including their system tray windows.
 3. Run `Vivo Russian Kit.exe` as administrator under that same Windows account. Select the Vivo installation folder if prompted.
 4. Choose **Установить русский** (Install Russian). After the installer reports success, open Vivo Office Kit manually.
@@ -18,7 +18,7 @@ The installer checks the China build marker, both archive hashes and file locks.
 
 The alpha fills missing or empty Chinese-baseline dictionary entries, adds the 183-key Recorder dictionary and activates VivoControl's built-in `vru` dictionary (156 keys). It also patches selected hard-coded labels in local windows. The [Russian README](README.md) contains the dictionary counts. Some additions are machine-translated and need review. Cloud pages, native windows and texts outside the audited resources can still contain Chinese.
 
-Both archives were tested on copies of the matching originals, the supported English patch and the three earlier alpha releases. Tests exercised Russian install, repeat install, Chinese restore and English restore with SHA-256 verification. Modified JavaScript passed `node --check`. The local tray, search, Calendar, Albums, Recorder and Settings have been updated. Live navigation, scaling, phone pairing and cloud sync still need testing. The native vivoScreen menu remains outside this patch.
+Both archives were tested on copies of the matching originals, the supported English patch and the four earlier alpha releases. Tests exercised Russian install, repeat install, Chinese restore and English restore with SHA-256 verification. Modified JavaScript passed `node --check`. The isolated cloud WebView now translates verified controls for Contacts, Browser, Anti-spam, Cloud Drive and Find Device. The home cards, connection help and selected BlueLM welcome prompts have also been updated. Live navigation, scaling, phone pairing and cloud sync still need testing. The native vivoScreen menu remains outside this patch.
 
 ## Development
 

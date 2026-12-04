@@ -1,3 +1,10 @@
+# v0.5.0-alpha
+
+- Localize verified guest UI controls in Contacts, Browser, Anti-spam, Cloud Drive and Find Device using the existing isolated preload.
+- Localize the shared cloud loader, selected BlueLM welcome prompts, home empty states and automatic connection help. Adjust cloud tiles, the album sidebar and the BlueLM toolbar.
+- Accept both v0.4.0-alpha archive hashes on upgrade.
+- Add a differential audit against the matching English patch, and verify vivoScreen and PCMode catalogs on Qt 5.12.8.
+
 # v0.4.0-alpha
 
 - Localize the render paths for account storage, cloud sync, default album labels, Recorder trash, Tasks and cloud shortcuts. Preserve values consumed by action handlers.
