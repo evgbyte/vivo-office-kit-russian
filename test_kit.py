@@ -147,6 +147,67 @@ class Release03Tests(unittest.TestCase):
             self.assertFalse(tx.journal.exists())
             self.assertEqual([path.read_bytes() for path in paths.values()], [b"before"] * 2)
 
+
+class Release04Tests(unittest.TestCase):
+    def run_js(self, expressions):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is required only for JavaScript regression tests")
+        program = "console.log(JSON.stringify([" + ",".join(expressions) + "]));"
+        result = subprocess.run([node, "-"], input=program, encoding="utf-8",
+                                capture_output=True, check=True)
+        return json.loads(result.stdout)
+
+    def test_dynamic_sync_time_and_storage_units(self):
+        from surfaces import SYNC_TIME, SPACE_SIZE
+
+        now = 1760000000000
+        intervals = [0, 60, 120, 300, 3600, 7200, 86400, 172800, 432000]
+        results = self.run_js(
+            [f"({SYNC_TIME})({now - interval * 1000},{now})" for interval in intervals] +
+            [f"({SPACE_SIZE})({json.dumps(value)})" for value in ("6.6GB", "5 GB", "0 B", "12,25MB", "unknown")]
+        )
+        self.assertEqual(results, [
+            "Только что", "1 минуту назад", "2 минуты назад", "5 минут назад",
+            "1 час назад", "2 часа назад", "1 день назад", "2 дня назад", "5 дней назад",
+            "6,6 ГБ", "5 ГБ", "0 Б", "12,25 МБ", "unknown",
+        ])
+
+    def test_album_display_uses_builtin_kind_without_renaming_folders(self):
+        from surfaces import album_label
+        fixture = [
+            {"folderName": "全部项目", "navType": 1, "changeable": False},
+            {"folderName": "导入项目", "navType": 5, "changeable": False},
+            {"folderName": "最近删除", "navType": 6, "changeable": False},
+            {"folderName": "最近删除", "navType": 4, "changeable": True},
+            {"folderName": "constructor", "navType": 6, "changeable": False},
+        ]
+        expressions = [f"(t=>[{album_label('t')},t.folderName])({json.dumps(item)})" for item in fixture]
+        self.assertEqual(self.run_js(expressions), [
+            ["Все элементы", "全部项目"], ["Импорт", "导入项目"],
+            ["Недавно удалённые", "最近删除"], ["最近删除", "最近删除"],
+            ["constructor", "constructor"],
+        ])
+
+    def test_cloud_sync_keeps_names_used_by_original_actions(self):
+        from surfaces import patch_surface
+        js = 'const route={"原子笔记":"note"};const e={name:"原子笔记"};'
+        renderer = 'a("span",{staticClass:"module-name"},[l._v(l._s(e.name))]);'
+        patched = patch_surface("renderer.js", js + renderer)
+        self.assertIn(js, patched)
+        self.assertIn('"原子笔记":"Заметки"', patched)
+        self.assertIn('e.name', patched)
+
+    def test_embedded_qt_message_catalog(self):
+        from inspect_native import QM_MAGIC, inspect_catalogs
+        content = "解锁手机".encode("utf-16be")
+        catalog = QM_MAGIC + bytes([0x69]) + len(content).to_bytes(4, "big") + content
+        self.assertEqual(list(inspect_catalogs(b"PE" + catalog)), [(2, len(content), ["unlock_title"])])
+        self.assertEqual(list(inspect_catalogs(catalog[:-1])), [])
+
 class SettingsTests(unittest.TestCase):
     def test_ini_sections_and_bom(self):
         data = b"\xef\xbb\xbf[PCSuite]\r\nLanguageTag=en_US\r\n[Other]\r\nLanguageTag=en_US\r\n"

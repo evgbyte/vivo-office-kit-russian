@@ -104,6 +104,9 @@ def compare_archives(baseline, candidate, check_js=False):
     from localization import scope, tokens, VISIBLE
 
     patterns = (VISIBLE, RENDER, FALLBACK, MENU, OPTION)
+    # Keep these patterns for the comparable v0.3/v0.4 count. The additional
+    # dynamic candidates are reported separately.
+    dynamic = re.compile(r"(?:\._v\(|\breturn\s*)[^;\n]{0,80}[\u3400-\u9fff][^;\n]{0,30}")
     mixed = re.compile(r"[А-Яа-яЁё].*\b(?:backup|restore|settings|loading)\b", re.I)
     with baseline.open("rb") as before, candidate.open("rb") as after, tempfile.TemporaryDirectory() as work:
         source, target = Asar(before), Asar(after)
@@ -112,6 +115,8 @@ def compare_archives(baseline, candidate, check_js=False):
         syntax_checks = 0
         changed_entries = 0
         source_reviews = set()
+        candidate_counts = Counter()
+        dynamic_files = Counter()
         for name, entry in sorted(target.entries.items()):
             if "offset" not in entry:
                 continue
@@ -138,6 +143,11 @@ def compare_archives(baseline, candidate, check_js=False):
                         continue
                     if HANS.search(value) or mixed.search(value):
                         locations[match.start("literal")] = "han" if HANS.search(value) else "mixed"
+            candidate_counts.update(locations.values())
+            dynamic_files[name] = sum(
+                match.start() not in locations and ("+" in match[0] or chr(96) in match[0])
+                for match in dynamic.finditer(text)
+            )
             if locations:
                 summary = Counter(locations.values())
                 offsets = ",".join(f"{offset}:{kind}" for offset, kind in sorted(locations.items()))
@@ -151,6 +161,9 @@ def compare_archives(baseline, candidate, check_js=False):
                             continue
                         if value in TEXT and tokens(value) == tokens(TEXT[value]):
                             source_reviews.add(value)
+        print("comparable_candidates", dict(candidate_counts))
+        print("additional_dynamic_candidates", sum(dynamic_files.values()),
+              "files", sum(bool(count) for count in dynamic_files.values()))
         print("changed_entries", changed_entries, "syntax_checks", syntax_checks,
               "reviewed_source_labels_in_changed_js", len(source_reviews))
 
