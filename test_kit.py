@@ -11,6 +11,7 @@ from unittest.mock import patch
 from asar import Asar, checksum, integrity, sha
 from audit import bundled, compare
 from install import Transaction, probe, settings
+from localization import patch_bundle, patch_visible, supplement
 
 class ArchiveTests(unittest.TestCase):
     def test_header_and_integrity(self):
@@ -29,6 +30,26 @@ class ArchiveTests(unittest.TestCase):
         self.assertEqual(parsed["framework.json"], {"hi": "it's {0}"})
         self.assertEqual(compare({"hi": "a {1}", "bye": "b"}, parsed["framework.json"]),
                          (2, 1, 1, 1, 0, 0, 1))
+
+class LocalizationTests(unittest.TestCase):
+    def test_patch_bundle_adds_record_module_and_preserves_existing_keys(self):
+        chunk = ('(this.webpackJsonp=this.webpackJsonp||[]).push([[94],{'
+                 """1:function(e){e.exports=JSON.parse('{"keep":"Оставить"}')},"""
+                 '2:function(){var t={"./framework.json":1}}}]);')
+        base = {"framework.json": {"keep": "keep", "btn": "button"}, "record.json": {"play": "play"}}
+        translate = {"button": "Кнопка", "play": "Воспроизвести"}.get
+        result = bundled(patch_bundle(chunk, base, translate))
+        self.assertEqual(result["framework.json"], {"keep": "Оставить", "btn": "Кнопка"})
+        self.assertEqual(result["record.json"], {"play": "Воспроизвести"})
+
+    def test_does_not_drop_placeholders_or_change_internal_identifiers(self):
+        self.assertEqual(supplement({"a": "x {0}"}, {"a": "До {0}"}, lambda _: "Без"),
+                         {"a": "До {0}"})
+        source = 'const kind="搜索";view._v("搜索");const opts={placeholder:"搜索"};'
+        patched = patch_visible(source, {"搜索": "Поиск"}.get)
+        self.assertIn('kind="搜索"', patched)
+        self.assertIn('view._v("Поиск")', patched)
+        self.assertIn('placeholder:"Поиск"', patched)
 
 class SettingsTests(unittest.TestCase):
     def test_ini_sections_and_bom(self):

@@ -15,7 +15,8 @@ import uuid
 
 from asar import MAIN, CONTROL, ORIGINAL, ENGLISH, build, sha
 
-RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
+PREVIOUS_RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
+RUSSIAN = {MAIN: "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
     "en": ("en_US", "1033", "vus"),
@@ -201,9 +202,9 @@ def operate(root, profile, mode, log=print):
             probe(path)
         versions = {key: sha(path) for key, path in paths.items()}
         for key, relative in (("main", MAIN), ("control", CONTROL)):
-            allowed = {ORIGINAL[relative], ENGLISH[relative]}
+            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative]}
             if relative == MAIN:
-                allowed.add(RUSSIAN)
+                allowed.add(PREVIOUS_RUSSIAN)
             if versions[key] not in allowed:
                 raise ValueError(f"Неподдерживаемый архив {key}. Нужна проверенная версия 7.0.6")
         log("Создаю или проверяю резервные копии архивов")
@@ -218,15 +219,18 @@ def operate(root, profile, mode, log=print):
             if versions[key] == ENGLISH[relative] or saved.exists():
                 english[key] = snapshot(current, saved, ENGLISH[relative])
 
-        def russian(target):
-            if build(originals["main"], target) != RUSSIAN:
+        def russian(target, component, original):
+            if build(original, target, component) != RUSSIAN[component]:
                 raise ValueError("Контрольная сумма русского архива не совпадает")
             with target.open("r+b") as file:
                 os.fsync(file.fileno())
 
         changes = {}
-        if mode == "ru" and versions["main"] != RUSSIAN:
-            changes["main"] = (russian, versions["main"])
+        if mode == "ru":
+            for key, component in (("main", MAIN), ("control", CONTROL)):
+                if versions[key] != RUSSIAN[component]:
+                    changes[key] = (lambda target, part=component, src=originals[key]:
+                                    russian(target, part, src), versions[key])
         if mode in ("en", "zh"):
             selected = english if mode == "en" else originals
             if len(selected) != 2:
@@ -258,5 +262,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
-

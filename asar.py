@@ -101,25 +101,28 @@ def patch_js(name, data):
             data = data.replace(old, new)
     return data
 
-def build(source, destination):
-    if sha(source) != ORIGINAL[MAIN]:
-        raise ValueError("SHA‑256 оригинального Office Kit не совпадает")
+def build(source, destination, component=MAIN):
+    from localization import changes_for
+
+    if sha(source) != ORIGINAL[component]:
+        raise ValueError("SHA‑256 оригинального архива Vivo не совпадает")
     with source.open("rb") as file:
         archive = Asar(file)
         package = json.loads(archive.read("package.json"))
-        if (package["name"], package["version"]) != ("pcsuite", "7.0.6"):
-            raise ValueError("Ожидался Office Kit 7.0.6")
-        changes = {}
+        expected = ("pcsuite", "7.0.6") if component == MAIN else ("vcontrol", "3.0.6")
+        if (package["name"], package["version"]) != expected:
+            raise ValueError("Версия архива Vivo не поддерживается")
+        changes = changes_for(archive, component == CONTROL)
         next_offset = source.stat().st_size - archive.base
-        for name in TARGETS:
+        for name, data in changes.items():
             entry = archive.entries[name]
-            previous = archive.read(name)
-            block_size = entry["integrity"]["blockSize"]
-            if integrity(previous, block_size) != entry["integrity"]:
-                raise ValueError("Нарушена целостность " + name)
-            data = patch_js(name, previous)
-            entry.update(size=len(data), offset=str(next_offset), integrity=integrity(data, block_size))
-            changes[name] = data
+            if "integrity" in entry:
+                previous = archive.read(name)
+                block_size = entry["integrity"]["blockSize"]
+                if integrity(previous, block_size) != entry["integrity"]:
+                    raise ValueError("Нарушена целостность " + name)
+                entry["integrity"] = integrity(data, block_size)
+            entry.update(size=len(data), offset=str(next_offset))
             next_offset += len(data)
         header = json.dumps(archive.header, ensure_ascii=False, separators=(",", ":")).encode()
         pad = (-len(header)) % 4

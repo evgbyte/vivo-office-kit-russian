@@ -64,7 +64,14 @@ def audit(path):
                     resources["TinyMCE"] = json.loads(text.split(",", 1)[1].rsplit(")", 1)[0])
             dictionaries[tag] = resources
         if not dictionaries:
-            print("No matching locale bundles")
+            prefix = "dist/assets/lang/"
+            candidates = [prefix + tag + ".json" for tag in ("vzh_rCN", "vus", "vru")]
+            if all(name in archive.entries for name in candidates):
+                cn, en, ru = (json.loads(archive.read(name)) for name in candidates)
+                print("VivoControl", "vzh_rCN", *compare(cn, ru))
+                print("VivoControl", "vus", *compare(en, ru))
+            else:
+                print("No matching locale bundles")
             return
         for tag in ("zh_CN", "en_US"):
             base = dictionaries[tag]

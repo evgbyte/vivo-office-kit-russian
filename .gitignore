@@ -8,3 +8,7 @@ __pycache__/
 .vivo-russian-kit/
 config.ini
 config.json
+.venv/
+dist/
+build/
+/Vivo Russian Kit.spec
