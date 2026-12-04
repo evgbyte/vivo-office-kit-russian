@@ -18,9 +18,13 @@ from asar import MAIN, CONTROL, ORIGINAL, ENGLISH, build, sha
 PREVIOUS_RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
 ALPHA_01_MAIN = "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6"
 ALPHA_02 = {MAIN: "6b14787381885b3262e1efdf6d1458cbbd29d7b36800c794c4df25697b996d8c", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
-RUSSIAN = {
+ALPHA_03 = {
     MAIN: "c7e46f5c53be3005c7de698c2a2a8f430886d347040f3fea962686c4d9b73f05",
     CONTROL: "c200cb60a9a9722e1d92c149ae7725f4cf604a1f514ca215a26597caea558238",
+}
+RUSSIAN = {
+    MAIN: "ce80980c8c2ee3aa46c563fc1244b004bd324aeb68fc7e958ef9227b5b995172",
+    CONTROL: ALPHA_03[CONTROL],
 }
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
@@ -229,7 +233,7 @@ def operate(root, profile, mode, log=print, progress=None):
             probe(path)
         versions = {key: sha(path) for key, path in paths.items()}
         for key, relative in (("main", MAIN), ("control", CONTROL)):
-            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative]}
+            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative], ALPHA_03[relative]}
             if relative == MAIN:
                 allowed.update((PREVIOUS_RUSSIAN, ALPHA_01_MAIN))
             if versions[key] not in allowed:

@@ -7,6 +7,7 @@ import re
 
 from desktop import TEXT, patch_desktop
 from reviewed import POLISH, patch_reviewed
+from surfaces import STRINGS
 from audit import MODULES, LITERAL, ESCAPE, unescape
 
 ELECTRON = "dist/electron/"
@@ -18,10 +19,26 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.3.0-alpha"
+VERSION = "v0.4.0-alpha"
 SETTINGS_CSS = """
+.left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
+.left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
+.setup-sidebar[data-v-516547fb] .sidebar-item .text[data-v-516547fb] {
+    overflow-wrap: normal; word-break: normal; min-width: 0;
+}
+.setup-sidebar[data-v-516547fb] .sidebar-item[data-v-516547fb] {
+    padding-inline: 8px; min-height: 38px; height: auto;
+}
+.feedback-container:not(.sm-layout) .feedback-item[data-v-003b6675] {
+    display: grid; grid-template-columns: minmax(110px, 26%) minmax(0, 1fr);
+    gap: 12px; align-items: start;
+}
+.feedback-item .lable[data-v-003b6675] { width: auto; overflow-wrap: normal; }
+.feedback-item[data-v-003b6675] .input[data-v-003b6675] { min-width: 0; width: 100%; }
+.feedback-item .upload-btn[data-v-003b6675] { min-width: 130px; white-space: nowrap; }
+
 .left-sidebar:not(.ex) .menu-item .name {
-    white-space: normal; overflow-wrap: anywhere;
+    white-space: nowrap; overflow-wrap: normal; word-break: normal; text-overflow: ellipsis;
 }
 .file-item[data-v-313d7751] .flex[data-v-313d7751],
 .file-item[data-v-30a51525] .flex[data-v-30a51525] {
@@ -72,7 +89,8 @@ def supplement(base, russian, translate):
         if translated is not None and tokens(base) == tokens(translated):
             return translated
     if isinstance(russian, str):
-        return POLISH.get(russian, russian)
+        polished = STRINGS.get(russian) or POLISH.get(russian, russian)
+        return polished if tokens(russian) == tokens(polished) else russian
     return base if russian is None else russian
 
 def dictionary_key(text):
@@ -205,6 +223,12 @@ def changes_for(archive, control):
         filename = ELECTRON + "118.6bfeb833.css"
         css = archive.read(filename).decode()
         changes[filename] = (css + SETTINGS_CSS).encode()
+        record_css = ELECTRON + "125.60ea279b.css"
+        changes[record_css] = archive.read(record_css) + (
+            "\n.sidebar .menu-list .menu-item { column-gap: 6px; }"
+            "\n.sidebar .menu-list .menu-item .label[data-v-18ae09ec] { min-width: 0; overflow-wrap: normal; }"
+            "\n.sidebar .menu-list .menu-item .value[data-v-18ae09ec] { flex-shrink: 0; }"
+        ).encode()
         filename = ELECTRON + "module-share-preview.html"
         html = archive.read(filename).decode()
         changes[filename] = splice_once(html, ">正在加载...</div>", ">Загрузка…</div>").encode()
