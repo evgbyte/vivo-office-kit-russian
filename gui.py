@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+import ctypes
+import os
+from pathlib import Path
+import queue
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from install import operate
+
+def main():
+    root = tk.Tk()
+    root.title("Vivo Russian Kit")
+    root.minsize(630, 300)
+    panel = ttk.Frame(root, padding=18)
+    panel.pack(fill="both", expand=True)
+    panel.columnconfigure(0, weight=1)
+    panel.rowconfigure(4, weight=1)
+    ttk.Label(panel, text="Vivo Office Kit 7.0.6 · смена языка").grid(row=0, columnspan=2, sticky="w")
+    ttk.Label(panel, text="Перед сменой языка полностью закройте Office Kit и VivoControl.").grid(
+        row=1, columnspan=2, sticky="w", pady=(6, 12))
+    location = tk.StringVar(value=str(Path(os.environ["ProgramFiles(x86)"]) / "pcsuite"))
+    actions = []
+    entry = ttk.Entry(panel, textvariable=location)
+    entry.grid(row=2, column=0, sticky="ew")
+
+    def browse():
+        selected = filedialog.askdirectory(initialdir=location.get(), parent=root)
+        if selected:
+            location.set(selected)
+
+    browse_button = ttk.Button(panel, text="Обзор…", command=browse)
+    browse_button.grid(row=2, column=1, padx=(8, 0))
+    buttons = ttk.Frame(panel)
+    buttons.grid(row=3, columnspan=2, sticky="w", pady=12)
+    status = tk.Text(panel, height=8, state="disabled", wrap="word")
+    status.grid(row=4, columnspan=2, sticky="nsew")
+    events = queue.Queue()
+    working = False
+
+    def append(message):
+        status.configure(state="normal")
+        status.insert("end", message + "\n")
+        status.see("end")
+        status.configure(state="disabled")
+
+    def start(mode):
+        nonlocal working
+        if not ctypes.windll.shell32.IsUserAnAdmin():
+            messagebox.showerror("Vivo Russian Kit", "Запустите установщик от имени администратора.", parent=root)
+            return
+        folder = Path(location.get()).resolve()
+        profile = Path(os.environ["APPDATA"]) / "pcsuite"
+        working = True
+        for widget in [entry, browse_button, *actions]:
+            widget.configure(state="disabled")
+
+        def worker():
+            try:
+                operate(folder, profile, mode, events.put)
+            except Exception as exc:
+                events.put(f"Операция остановлена: {exc}")
+            finally:
+                events.put(None)
+
+        threading.Thread(target=worker, daemon=False).start()
+
+    def poll():
+        nonlocal working
+        while not events.empty():
+            item = events.get_nowait()
+            if item is None:
+                working = False
+                for widget in [entry, browse_button, *actions]:
+                    widget.configure(state="normal")
+            else:
+                append(item)
+        root.after(100, poll)
+
+    def close():
+        if working:
+            messagebox.showinfo("Vivo Russian Kit", "Дождитесь завершения операции.", parent=root)
+        else:
+            root.destroy()
+
+    for mode, title in (("ru", "Установить русский"), ("en", "Вернуть английский"), ("zh", "Вернуть китайский")):
+        button = ttk.Button(buttons, text=title, command=lambda lang=mode: start(lang))
+        button.pack(side="left", padx=(0, 6))
+        actions.append(button)
+    root.protocol("WM_DELETE_WINDOW", close)
+    poll()
+    root.mainloop()
+
+if __name__ == "__main__":
+    main()
