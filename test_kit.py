@@ -208,6 +208,92 @@ class Release04Tests(unittest.TestCase):
         self.assertEqual(list(inspect_catalogs(b"PE" + catalog)), [(2, len(content), ["unlock_title"])])
         self.assertEqual(list(inspect_catalogs(catalog[:-1])), [])
 
+
+class Release05Tests(unittest.TestCase):
+    def evaluate_cloud(self, program):
+        import shutil
+        import subprocess
+        from cloud_webview import cloud_script
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is required only for JavaScript regression tests")
+        source = cloud_script() + program
+        result = subprocess.run([node, "-"], input=source, encoding="utf-8",
+                                capture_output=True, check=True)
+        return json.loads(result.stdout)
+
+    def test_cloud_only_targets_verified_origins_and_routes(self):
+        results = self.evaluate_cloud("""
+            const urls = [
+                "https://yun.vivo.com.cn/contacts", "https://yun.vivo.com.cn/clouddisk/all",
+                "https://yun.vivo.com.cn/findphone/bound", "https://yun.vivo.com.cn/browser/",
+                "https://yun.vivo.com.cn/messageIntercept", "http://yun.vivo.com.cn/contacts",
+                "https://yun.vivo.com.cn.invalid/contacts", "https://yun.vivo.com.cn/login",
+                "https://user@yun.vivo.com.cn/contacts", "https://yun.vivo.com.cn/constructor"
+            ];
+            console.log(JSON.stringify(urls.map(translation.surface)));
+        """)
+        self.assertEqual(results, [
+            "contacts", "disk", "find", "browser", "antispam", None, None, None, None, None,
+        ])
+
+    def test_cloud_translation_preserves_contact_content_and_input_values(self):
+        results = self.evaluate_cloud("""
+            const text = data => ({nodeType:3, data});
+            const label = text("所有联系人（12）");
+            const privateText = text("所有联系人（12）");
+            const contact = text("联系人");
+            const input = {
+                value:"测试联系人",
+                placeholder:"搜索联系人",
+                getAttribute(key){ return this[key]; },
+                setAttribute(key,value){ this[key]=value; }
+            };
+            const elements = new Map([
+                [".itemcontent > .icon-all + p", [
+                    {childNodes:[label],closest:()=>false},
+                    {childNodes:[privateText],closest:()=>true}
+                ]],
+                [".personal-data", [{childNodes:[contact],closest:()=>false}]],
+                ["input[placeholder]", [input]]
+            ]);
+            const doc = {title:"联系人", querySelectorAll: selector => elements.get(selector) || []};
+            const url = "https://yun.vivo.com.cn/contacts";
+            translation.apply(doc, url, "zh_CN");
+            const original = label.data;
+            translation.apply(doc, url, "ru_RU");
+            translation.apply(doc, url, "ru_RU");
+            console.log(JSON.stringify([
+                original, label.data, privateText.data, contact.data, input.value, input.placeholder, doc.title
+            ]));
+        """)
+        self.assertEqual(results, [
+            "所有联系人（12）", "Все контакты (12)", "所有联系人（12）", "联系人",
+            "测试联系人", "Поиск контактов", "Контакты",
+        ])
+
+    def test_cloud_date_only_reformats_the_display_value(self):
+        results = self.evaluate_cloud("""
+            console.log(JSON.stringify([
+              translation.localDate("2026年10月02日 12:57"),
+              translation.localDate("10月2日 2:05"),
+              translation.localDate("测试位置")
+            ]));
+        """)
+        self.assertEqual(results, ["02.10.2026 12:57", "02.10 02:05", "测试位置"])
+
+    def test_blueml_translates_only_welcome_recommendation_labels(self):
+        from extra_windows import patch_local
+
+        source = ('return t.recommendSend(a,e)}}},[i("span",[t._v(t._s(e.content))])]'
+                  ');let keep=t._v(t._s(t.source.data.text));')
+        patched = patch_local("135.js", source)
+        self.assertIn("return t.recommendSend(a,e)", patched)
+        self.assertIn('"welcome"===t.type?', patched)
+        self.assertIn('Как сохранить романтику в отношениях?', patched)
+        self.assertIn('let keep=t._v(t._s(t.source.data.text))', patched)
+
 class SettingsTests(unittest.TestCase):
     def test_ini_sections_and_bom(self):
         data = b"\xef\xbb\xbf[PCSuite]\r\nLanguageTag=en_US\r\n[Other]\r\nLanguageTag=en_US\r\n"

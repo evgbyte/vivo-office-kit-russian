@@ -168,15 +168,62 @@ def compare_archives(baseline, candidate, check_js=False):
               "reviewed_source_labels_in_changed_js", len(source_reviews))
 
 
+def differential(baseline, russian, english):
+    """Report source-backed occurrences retained or removed by each patch."""
+    from desktop import FALLBACK, MENU, OPTION, RENDER
+    from localization import VISIBLE, scope
+
+    patterns = (VISIBLE, RENDER, FALLBACK, MENU, OPTION)
+
+    def labels(archive, name):
+        text = archive.read(name).decode()
+        found = {}
+        for pattern in patterns:
+            for match in pattern.finditer(text):
+                try:
+                    value = json.loads(match["literal"])
+                except json.JSONDecodeError:
+                    continue
+                if HANS.search(value):
+                    found[match.start("literal")] = value
+        return Counter(found.values())
+
+    totals = Counter()
+    with baseline.open("rb") as original, russian.open("rb") as ru, english.open("rb") as en:
+        source, candidate, reference = (Asar(file) for file in (original, ru, en))
+        for name, entry in sorted(source.entries.items()):
+            if "offset" not in entry or not scope(name, False):
+                continue
+            chinese, current, other = (labels(archive, name) for archive in (source, candidate, reference))
+            common_ru = chinese & current
+            common_en = chinese & other
+            metrics = {
+                "retained_in_both": sum((common_ru & common_en).values()),
+                "removed_only_in_english": sum((common_ru - common_en).values()),
+                "removed_only_in_russian": sum((common_en - common_ru).values()),
+                "removed_in_both": sum((chinese - (common_ru | common_en)).values()),
+                "russian_additions_or_relocated": sum((current - chinese).values()),
+            }
+            if any(metrics.values()):
+                print(name, *(f"{key}={value}" for key, value in metrics.items()))
+                totals.update(metrics)
+    print("differential_totals", dict(totals))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--visible", action="store_true")
     parser.add_argument("--against", type=Path, help="Сравнить с исходным или предыдущим архивом")
     parser.add_argument("--check-js", action="store_true", help="Проверить синтаксис изменённого JS через Node.js")
+    parser.add_argument("--english", type=Path, help="Сопоставить тот же оригинал с английским патчем")
     args = parser.parse_args()
+    if args.english and not args.against:
+        parser.error("--english requires --against")
     if args.against:
         compare_archives(args.against, args.archive, args.check_js)
+        if args.english:
+            differential(args.against, args.archive, args.english)
     elif args.check_js:
         parser.error("--check-js requires --against")
     else:
