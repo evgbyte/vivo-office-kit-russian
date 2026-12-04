@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 import re
 
-from reviewed import LABELS, POLISH, patch_reviewed
+from desktop import TEXT, patch_desktop
+from reviewed import POLISH, patch_reviewed
 from audit import MODULES, LITERAL, ESCAPE, unescape
 
 ELECTRON = "dist/electron/"
@@ -17,7 +18,29 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.2.0-alpha"
+VERSION = "v0.3.0-alpha"
+SETTINGS_CSS = """
+.left-sidebar:not(.ex) .menu-item .name {
+    white-space: normal; overflow-wrap: anywhere;
+}
+.file-item[data-v-313d7751] .flex[data-v-313d7751],
+.file-item[data-v-30a51525] .flex[data-v-30a51525] {
+    min-width: 0; max-width: 100%; gap: 6px; flex-wrap: wrap;
+}
+.file-item[data-v-313d7751] input,
+.file-item[data-v-30a51525] input.storage-input[data-v-30a51525],
+.file-item[data-v-313d7751] input.device-backup-input[data-v-313d7751] {
+    box-sizing: border-box; min-width: 0; max-width: 100%; margin-inline-end: 0;
+}
+.file-item[data-v-313d7751] .device-backup-input-content { min-width: 0; max-width: 100%; }
+.fm-page .file-item .file-name {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal;
+}
+.notify-row .expose-left[data-v-313d7751] {
+    flex: 1 1 auto !important; min-width: 0; width: auto !important;
+}
+.pcScreen_screen_2vp1O .list-text-explain { white-space: normal; overflow-wrap: anywhere; }
+"""
 
 def tokens(text):
     return Counter(PLACEHOLDER.findall(text))
@@ -42,6 +65,8 @@ def supplement(base, russian, translate):
             else:
                 result.append(supplement(value, None, translate))
         return result
+    if isinstance(base, str) and base in TEXT and tokens(base) == tokens(TEXT[base]):
+        return TEXT[base]
     if needs_translation(base, russian):
         translated = translate(base)
         if translated is not None and tokens(base) == tokens(translated):
@@ -169,9 +194,18 @@ def changes_for(archive, control):
             continue
         data = changes[filename] if filename in changes else archive.read(filename)
         text = data.decode()
-        patched = patch_visible(text, lambda value: LABELS.get(value) or translate(value))
-        if not control:
-            patched = patch_reviewed(filename, patched)
+        if control:
+            patched = patch_visible(text, lambda value: TEXT.get(value) or translate(value))
+        else:
+            patched = patch_reviewed(filename, patch_desktop(filename, text))
+            patched = patch_visible(patched, lambda value: TEXT.get(value) or translate(value))
         if patched != text:
             changes[filename] = patched.encode()
+    if not control:
+        filename = ELECTRON + "118.6bfeb833.css"
+        css = archive.read(filename).decode()
+        changes[filename] = (css + SETTINGS_CSS).encode()
+        filename = ELECTRON + "module-share-preview.html"
+        html = archive.read(filename).decode()
+        changes[filename] = splice_once(html, ">正在加载...</div>", ">Загрузка…</div>").encode()
     return changes

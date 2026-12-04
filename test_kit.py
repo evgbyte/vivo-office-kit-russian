@@ -56,7 +56,7 @@ class Release02Tests(unittest.TestCase):
         from reviewed import patch_reviewed
         source = 'const menu=[{id:"call",label:"电话",icon:"call",code:3}];const code="电话";'
         result = patch_reviewed("dist/electron/app-modules.js", source)
-        self.assertIn('id:"call",label:"Телефонные разговоры",icon:"call",code:3', result)
+        self.assertIn('id:"call",label:"Записи звонков",icon:"call",code:3', result)
         self.assertIn('const code="电话"', result)
         self.assertEqual(patch_reviewed("dist/electron/main.js", source), source)
 
@@ -67,6 +67,85 @@ class Release02Tests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "Недостаточно места"):
                 require_space(Path("."), 11)
             require_space(Path("."), 10)
+
+
+class Release03Tests(unittest.TestCase):
+    def test_tray_uses_russian_fallbacks_and_preserves_actions(self):
+        from desktop import patch_desktop
+
+        source = (
+            'const menu=[{label:entry.winRightMenuTitle1?entry.winRightMenuTitle1:"打开主窗口",click:show},'
+            '{label:entry.winRightMenuTitle2?entry.winRightMenuTitle2:"退出应用",click:quit}];'
+            'tray.setToolTip(entry.winRightMenuTitle3?entry.winRightMenuTitle3:"vivo办公套件");'
+        )
+        result = patch_desktop("dist/electron/main.js", source)
+        self.assertIn('winRightMenuTitle1:"Открыть главное окно",click:show', result)
+        self.assertIn('winRightMenuTitle2:"Выйти из приложения",click:quit', result)
+        self.assertIn('winRightMenuTitle3:"Vivo Office Kit"', result)
+
+    def test_rendered_labels_keep_region_setting_and_ids(self):
+        from desktop import patch_desktop
+
+        source = (
+            'let f={name:"同步设置",key:"sync",title:"一周开始日"};'
+            'let o={label:"中国农历",labelText:"",value:1};'
+            'window.__buildConfig__.IS_EXPORT=false;'
+            'this.placeholder="搜索办公套件、电脑和已连接设备的文件";'
+            'const data={folderName:"全部项目",clientBucketDisplayName:"全部项目"};'
+            'let caption=sys.isEx?vm.$t("common.loading"):"正在加载";'
+        )
+        result = patch_desktop("dist/electron/renderer.js", source)
+        for part in ('name:"Синхронизация",key:"sync"', 'title:"Первый день недели"',
+                     'label:"Китайский лунный",labelText:"",value:1', 'IS_EXPORT=false',
+                     'this.placeholder="Поиск файлов', 'folderName:"全部项目"',
+                     'clientBucketDisplayName:"Все элементы"', ':"Загрузка…"'):
+            self.assertIn(part, result)
+
+    def test_backup_button_geometry_preserves_handler(self):
+        from desktop import patch_desktop
+
+        source = ('a("VButton",{staticStyle:{width:"48px","margin-inline-end":"5px"},'
+                  'attrs:{primary:"",plain:"",small:""},on:{click:function(e){'
+                  'return l.toFileFn(l.backupDir)}}},[l._v("浏览")]);')
+        result = patch_desktop("dist/electron/renderer.js", source)
+        self.assertIn('staticStyle:{minWidth:"68px",paddingInline:"8px"}', result)
+        self.assertIn('return l.toFileFn(l.backupDir)', result)
+        self.assertIn('l._v("Открыть")', result)
+        self.assertFalse(any(ord(char) < 32 for char in result))
+
+    def test_progress_reports_prepared_and_verified_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            target = root / "archive"
+            target.write_bytes(b"before")
+            tx = Transaction(root, {"archive": target})
+            events = []
+
+            def report(current, total, phase):
+                events.append((current, total, phase, target.read_bytes()))
+
+            with patch("install.no_processes"):
+                tx.apply({"archive": (lambda dest: dest.write_bytes(b"after"), sha(target))},
+                         lambda message: None, report)
+            self.assertEqual(events, [
+                (1, 2, "Подготовка файлов", b"before"),
+                (2, 2, "Применение изменений", b"after"),
+            ])
+
+    def test_restart_between_replacements_rolls_back_first_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            paths = {key: root / key for key in ("first", "second")}
+            for path in paths.values():
+                path.write_bytes(b"before")
+            tx = Transaction(root, paths)
+            changes = {key: (lambda dest: dest.write_bytes(b"after"), sha(path))
+                       for key, path in paths.items()}
+            with patch("install.no_processes", side_effect=[None, None, RuntimeError("restart")]):
+                with self.assertRaisesRegex(RuntimeError, "restart"):
+                    tx.apply(changes, lambda message: None)
+            self.assertFalse(tx.journal.exists())
+            self.assertEqual([path.read_bytes() for path in paths.values()], [b"before"] * 2)
 
 class SettingsTests(unittest.TestCase):
     def test_ini_sections_and_bom(self):

@@ -5,6 +5,8 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 
 from asar import Asar
 
@@ -12,7 +14,7 @@ MODULES = re.compile(r'\{"\./[^{}]+?\.json":\d+(?:,"\./[^{}]+?\.json":\d+)*\}')
 LITERAL = re.compile(r"""(?P<id>\d+):function\(\w+\)\{\w+\.exports=JSON\.parse\((?P<q>['"])(?P<body>(?:\\.|(?!(?P=q)).)*)(?P=q)\)""")
 ESCAPE = re.compile(r"""\\(?:u[\da-fA-F]{4}|x[\da-fA-F]{2}|.)""")
 HANS = re.compile(r"[\u3400-\u9fff]")
-TOKEN = re.compile(r"\{[\w.-]+\}|%[sd]")
+HTML_TAG = re.compile(r"</?[a-zA-Z][^<>]*>")
 
 def unescape(match):
     code = match[0][1:]
@@ -36,13 +38,16 @@ def flat(value, key=()):
         yield key, value
 
 def compare(base, ru):
+    from localization import tokens
+
     a, b = dict(flat(base)), dict(flat(ru))
     common = a.keys() & b.keys()
     return (len(a), len(b), len(common), len(a.keys() - b.keys()),
             sum(isinstance(b[k], str) and not b[k].strip() for k in common),
             sum(isinstance(b[k], str) and bool(HANS.search(b[k])) for k in common),
             sum(isinstance(a[k], str) and isinstance(b[k], str)
-                and Counter(TOKEN.findall(a[k])) != Counter(TOKEN.findall(b[k])) for k in common))
+                and (tokens(a[k]) != tokens(b[k]) or HTML_TAG.findall(a[k]) != HTML_TAG.findall(b[k]))
+                for k in common))
 
 def audit(path):
     with path.open("rb") as file:
@@ -93,9 +98,73 @@ def visible_candidates(path):
                 print(f"{count:5} {name}")
 
 
+def compare_archives(baseline, candidate, check_js=False):
+    """Report changed entries, residual display strings and optional JS syntax."""
+    from desktop import FALLBACK, MENU, OPTION, RENDER, TEXT
+    from localization import scope, tokens, VISIBLE
+
+    patterns = (VISIBLE, RENDER, FALLBACK, MENU, OPTION)
+    mixed = re.compile(r"[А-Яа-яЁё].*\b(?:backup|restore|settings|loading)\b", re.I)
+    with baseline.open("rb") as before, candidate.open("rb") as after, tempfile.TemporaryDirectory() as work:
+        source, target = Asar(before), Asar(after)
+        control = "dist/assets/lang/vru.json" in target.entries
+        print("component", "VivoControl" if control else "Office Kit")
+        syntax_checks = 0
+        changed_entries = 0
+        source_reviews = set()
+        for name, entry in sorted(target.entries.items()):
+            if "offset" not in entry:
+                continue
+            current = target.read(name)
+            old = source.read(name) if name in source.entries else b""
+            changed = current != old
+            changed_entries += changed
+            if changed and check_js and name.endswith(".js"):
+                path = Path(work) / "check.js"
+                path.write_bytes(current)
+                result = subprocess.run(["node", "--check", str(path)], capture_output=True)
+                if result.returncode:
+                    raise ValueError(f"Node.js сообщил об ошибке синтаксиса: {name}")
+                syntax_checks += 1
+            if not scope(name, control):
+                continue
+            text = current.decode()
+            locations = {}
+            for pattern in patterns:
+                for match in pattern.finditer(text):
+                    try:
+                        value = json.loads(match["literal"])
+                    except json.JSONDecodeError:
+                        continue
+                    if HANS.search(value) or mixed.search(value):
+                        locations[match.start("literal")] = "han" if HANS.search(value) else "mixed"
+            if locations:
+                summary = Counter(locations.values())
+                offsets = ",".join(f"{offset}:{kind}" for offset, kind in sorted(locations.items()))
+                print(name, "han", summary["han"], "mixed", summary["mixed"], offsets)
+            if changed:
+                for pattern in patterns:
+                    for match in pattern.finditer(old.decode()):
+                        try:
+                            value = json.loads(match["literal"]).strip()
+                        except json.JSONDecodeError:
+                            continue
+                        if value in TEXT and tokens(value) == tokens(TEXT[value]):
+                            source_reviews.add(value)
+        print("changed_entries", changed_entries, "syntax_checks", syntax_checks,
+              "reviewed_source_labels_in_changed_js", len(source_reviews))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--visible", action="store_true")
+    parser.add_argument("--against", type=Path, help="Сравнить с исходным или предыдущим архивом")
+    parser.add_argument("--check-js", action="store_true", help="Проверить синтаксис изменённого JS через Node.js")
     args = parser.parse_args()
-    (visible_candidates if args.visible else audit)(args.archive)
+    if args.against:
+        compare_archives(args.against, args.archive, args.check_js)
+    elif args.check_js:
+        parser.error("--check-js requires --against")
+    else:
+        (visible_candidates if args.visible else audit)(args.archive)

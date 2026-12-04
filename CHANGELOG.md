@@ -1,3 +1,11 @@
+# v0.3.0-alpha
+
+- Localized selected Chinese-build UI fallbacks in the Electron tray, global search, home, Calendar, Albums, Recorder and Settings.
+- Adjusted the desktop navigation, backup controls and file-grid labels for longer text. Live DPI checks remain pending.
+- Added support for updating both patched archives from v0.2.0-alpha. The installer shows progress by prepared and applied file.
+- Added per-component candidate inventory and JavaScript syntax checks, and regression tests for tray actions, stable identifiers, backup button geometry and process restart during installation.
+- The native vivoScreen menu and some local and remote UI remain in Chinese. See VALIDATION.md for the screenshot register and manual scenarios.
+
 # v0.2.0-alpha
 
 - Локализованы проверенные подписи карточек, отдельные пункты главной и поиска, пустые состояния, вкладки диктофона и видимая подпись общего раздела альбомов. Идентификаторы разделов, имена пользовательских папок и маршруты сохранены.

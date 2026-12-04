@@ -17,7 +17,11 @@ from asar import MAIN, CONTROL, ORIGINAL, ENGLISH, build, sha
 
 PREVIOUS_RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
 ALPHA_01_MAIN = "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6"
-RUSSIAN = {MAIN: "6b14787381885b3262e1efdf6d1458cbbd29d7b36800c794c4df25697b996d8c", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
+ALPHA_02 = {MAIN: "6b14787381885b3262e1efdf6d1458cbbd29d7b36800c794c4df25697b996d8c", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
+RUSSIAN = {
+    MAIN: "c7e46f5c53be3005c7de698c2a2a8f430886d347040f3fea962686c4d9b73f05",
+    CONTROL: "c200cb60a9a9722e1d92c149ae7725f4cf604a1f514ca215a26597caea558238",
+}
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
     "en": ("en_US", "1033", "vus"),
@@ -145,11 +149,20 @@ class Transaction:
             for kind in ("before", "after"):
                 self.sidecar(self.paths[key], stamp, kind).unlink(missing_ok=True)
 
-    def apply(self, changes, log):
+    def apply(self, changes, log, progress=None):
         stamp = uuid.uuid4().hex
         entries = {}
         temporary = []
         journal_temp = self.journal.with_suffix(".tmp")
+        completed = 0
+        total = 2 * len(changes)
+
+        def advance(label):
+            nonlocal completed
+            completed += 1
+            if progress is not None:
+                progress(completed, total, label)
+
         try:
             for key, (prepare, expected) in changes.items():
                 path = self.paths[key]
@@ -161,6 +174,7 @@ class Transaction:
                     raise ValueError("Файл изменился во время подготовки: " + path.name)
                 prepare(after)
                 entries[key] = (expected, sha(after))
+                advance("Подготовка файлов")
             log("Проверяю блокировки перед заменой файлов")
             no_processes()
             for key, (expected, _) in entries.items():
@@ -182,6 +196,7 @@ class Transaction:
                         log(f"Файл заменён: {key}")
                         if sha(path) != after:
                             raise ValueError("Проверка после записи не пройдена: " + path.name)
+                    advance("Применение изменений")
             except Exception:
                 log("Операция прервана. Восстанавливаю предыдущие файлы")
                 self.recover()
@@ -193,7 +208,7 @@ class Transaction:
                     path.unlink(missing_ok=True)
                 journal_temp.unlink(missing_ok=True)
 
-def operate(root, profile, mode, log=print):
+def operate(root, profile, mode, log=print, progress=None):
     version = json.loads((root / "resources/build-config.json").read_bytes())
     if version.get("IS_EXPORT") is not False:
         raise ValueError("Поддерживается китайская сборка Office Kit")
@@ -214,7 +229,7 @@ def operate(root, profile, mode, log=print):
             probe(path)
         versions = {key: sha(path) for key, path in paths.items()}
         for key, relative in (("main", MAIN), ("control", CONTROL)):
-            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative]}
+            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative]}
             if relative == MAIN:
                 allowed.update((PREVIOUS_RUSSIAN, ALPHA_01_MAIN))
             if versions[key] not in allowed:
@@ -263,7 +278,7 @@ def operate(root, profile, mode, log=print):
                 changes[kind] = (lambda target, value=updated: write_new(target, value), versions[kind])
         if changes:
             log("Подготавливаю файлы для смены языка")
-            tx.apply(changes, log)
+            tx.apply(changes, log, progress)
         log("Готово. Можно открыть Vivo Office Kit.")
 
 def main():

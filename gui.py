@@ -71,13 +71,15 @@ def main():
         folder = Path(location.get()).resolve()
         profile = Path(os.environ["APPDATA"]) / "pcsuite"
         working = True
+        progress.configure(mode="indeterminate", value=0)
         progress.start(15)
         for widget in [entry, browse_button, *actions]:
             widget.configure(state="disabled")
 
         def worker():
             try:
-                operate(folder, profile, mode, events.put)
+                operate(folder, profile, mode, events.put,
+                        lambda current, total, phase: events.put((current, total, phase)))
             except Exception as exc:
                 events.put(f"Операция остановлена: {exc}")
             finally:
@@ -91,9 +93,17 @@ def main():
             item = events.get_nowait()
             if item is None:
                 working = False
-                progress.stop()
+                if progress["mode"] == "indeterminate":
+                    progress.stop()
                 for widget in [entry, browse_button, *actions]:
                     widget.configure(state="normal")
+            elif isinstance(item, tuple):
+                current, total, phase = item
+                if progress["mode"] == "indeterminate":
+                    progress.stop()
+                    progress.configure(mode="determinate", maximum=total)
+                    append(phase)
+                progress.configure(value=current)
             else:
                 append(item)
         root.after(100, poll)
