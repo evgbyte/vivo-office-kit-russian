@@ -2,7 +2,8 @@
 
 [English README](README.en.md)
 
-Экспериментальная русская локализация **китайской сборки Vivo Office Kit 7.0.6 (7.0.6.0)** и входящего в неё **VivoControl 3.0.6** для Windows x64 https://pc.vivo.com/#/
+Экспериментальная русская локализация **китайской сборки Vivo Office Kit 7.0.6 (7.0.6.0)** и входящего в неё **VivoControl 3.0.6** для Windows x64 
+https://pc.vivo.com/#/
 
 ## Установка и возврат языка
 
