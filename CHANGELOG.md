@@ -1,3 +1,11 @@
+# v0.4.0-alpha
+
+- Localize the render paths for account storage, cloud sync, default album labels, Recorder trash, Tasks and cloud shortcuts. Preserve values consumed by action handlers.
+- Format Russian elapsed time and storage units and revise sync help and feedback copy.
+- Update navigation, path controls and feedback styles based on the 21-screen acceptance matrix.
+- Accept both v0.3.0-alpha archive hashes on upgrade. Build, validate and hash the Windows ZIP in CI.
+- Confirm the location of the native vivoScreen strings inside embedded Qt catalogs. These catalogs still require a supported external localization mechanism.
+
 # v0.3.0-alpha
 
 - Localized selected Chinese-build UI fallbacks in the Electron tray, global search, home, Calendar, Albums, Recorder and Settings.

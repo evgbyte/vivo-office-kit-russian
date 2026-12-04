@@ -11,3 +11,8 @@
 | Data and photo folder actions | Открыть, Изменить |
 | Personal recommendations and destructive confirmation | Персональные рекомендации, Очистить, Отмена |
 | Product names | Vivo Office Kit, VivoControl, vivoScreen, BlueLM |
+
+| Cloud used space | Занято … из …, КБ, МБ, ГБ, ТБ |
+| Cloud tools | Контакты, Браузер, Антиспам, Облачный диск, Найти устройство |
+| Feedback | Категория обращения, Контакты, Прикрепить файл, История обращений |
+| AI tools | BlueLM, Xiao V Claw |
