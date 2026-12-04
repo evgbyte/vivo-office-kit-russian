@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 
 from desktop import TEXT, patch_desktop
+from cloud_webview import localized_preload
+from extra_windows import COPY, CSS_SUFFIX, LOADING_HTML
 from reviewed import POLISH, patch_reviewed
 from surfaces import STRINGS
 from audit import MODULES, LITERAL, ESCAPE, unescape
@@ -19,7 +21,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.4.0-alpha"
+VERSION = "v0.5.0-alpha"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -82,6 +84,8 @@ def supplement(base, russian, translate):
             else:
                 result.append(supplement(value, None, translate))
         return result
+    if isinstance(base, str) and base in COPY and tokens(base) == tokens(COPY[base]):
+        return COPY[base]
     if isinstance(base, str) and base in TEXT and tokens(base) == tokens(TEXT[base]):
         return TEXT[base]
     if needs_translation(base, russian):
@@ -89,7 +93,7 @@ def supplement(base, russian, translate):
         if translated is not None and tokens(base) == tokens(translated):
             return translated
     if isinstance(russian, str):
-        polished = STRINGS.get(russian) or POLISH.get(russian, russian)
+        polished = COPY.get(russian) or STRINGS.get(russian) or POLISH.get(russian, russian)
         return polished if tokens(russian) == tokens(polished) else russian
     return base if russian is None else russian
 
@@ -213,10 +217,10 @@ def changes_for(archive, control):
         data = changes[filename] if filename in changes else archive.read(filename)
         text = data.decode()
         if control:
-            patched = patch_visible(text, lambda value: TEXT.get(value) or translate(value))
+            patched = patch_visible(text, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
         else:
             patched = patch_reviewed(filename, patch_desktop(filename, text))
-            patched = patch_visible(patched, lambda value: TEXT.get(value) or translate(value))
+            patched = patch_visible(patched, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
         if patched != text:
             changes[filename] = patched.encode()
     if not control:
@@ -232,4 +236,14 @@ def changes_for(archive, control):
         filename = ELECTRON + "module-share-preview.html"
         html = archive.read(filename).decode()
         changes[filename] = splice_once(html, ">正在加载...</div>", ">Загрузка…</div>").encode()
+        for name, suffix in CSS_SUFFIX.items():
+            file = ELECTRON + name
+            changes[file] = changes.get(file, archive.read(file)) + ("\n" + suffix).encode()
+        file = ELECTRON + "static/html/load.html"
+        html = archive.read(file).decode()
+        for source, target in LOADING_HTML.items():
+            html = splice_once(html, source, target)
+        changes[file] = html.encode()
+        file = ELECTRON + "webviewPreload.js"
+        changes[file] = localized_preload(archive.read(file))
     return changes

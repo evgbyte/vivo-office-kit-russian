@@ -103,7 +103,8 @@ def translate_render_match(match):
         source = json.loads(match["literal"])
     except json.JSONDecodeError:
         return match[0]
-    target = STRINGS.get(source.strip()) or TEXT.get(source.strip()) or POLISH.get(source.strip())
+    from extra_windows import COPY
+    target = COPY.get(source.strip()) or STRINGS.get(source.strip()) or TEXT.get(source.strip()) or POLISH.get(source.strip())
     if source.strip() == "无" and match.re is OPTION:
         target = "Нет"
     if target is None:
@@ -125,7 +126,8 @@ def patch_desktop(filename, text):
                 raise ValueError(f"Не найдено ожидаемое меню трея: {key}")
             text = text.replace(anchor, key + ":" + quoted(target), 1)
         return text
-    text = patch_surface(leaf, text)
+    from extra_windows import patch_local
+    text = patch_local(leaf, patch_surface(leaf, text))
     for pattern in (RENDER, FALLBACK, MENU, OPTION):
         text = pattern.sub(translate_render_match, text)
     # Settings descriptions whose Chinese branch is a literal of a nested conditional.

@@ -22,9 +22,13 @@ ALPHA_03 = {
     MAIN: "c7e46f5c53be3005c7de698c2a2a8f430886d347040f3fea962686c4d9b73f05",
     CONTROL: "c200cb60a9a9722e1d92c149ae7725f4cf604a1f514ca215a26597caea558238",
 }
-RUSSIAN = {
+ALPHA_04 = {
     MAIN: "ce80980c8c2ee3aa46c563fc1244b004bd324aeb68fc7e958ef9227b5b995172",
     CONTROL: ALPHA_03[CONTROL],
+}
+RUSSIAN = {
+    MAIN: "5373597dee8e43cbcc0f32c68afdb2694252981f8dc91fa9dd01beb360721434",
+    CONTROL: ALPHA_04[CONTROL],
 }
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
@@ -233,7 +237,7 @@ def operate(root, profile, mode, log=print, progress=None):
             probe(path)
         versions = {key: sha(path) for key, path in paths.items()}
         for key, relative in (("main", MAIN), ("control", CONTROL)):
-            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative], ALPHA_03[relative]}
+            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative], ALPHA_03[relative], ALPHA_04[relative]}
             if relative == MAIN:
                 allowed.update((PREVIOUS_RUSSIAN, ALPHA_01_MAIN))
             if versions[key] not in allowed:
