@@ -1,4 +1,4 @@
-# Vivo Russian Kit · v0.6.0-alpha.3
+# Русификатор Vivo Office Kit · Vivo Russian Kit v0.6.0-alpha.3
 
 [English README](README.en.md)
 
@@ -25,6 +25,6 @@
 
 ## Исходники и авторство
 
-Исходники этой сборки и инструкция по сборке находятся в теге v0.6.0-alpha.3. Сообщая об ошибке, укажите версию Vivo, раздел и шаги для воспроизведения. Перед отправкой скриншотов скройте данные аккаунта, устройства и личных файлов. [Исходники релиза](https://github.com/evgbyte/vivo-office-kit-russian/tree/v0.6.0-alpha.3) · [Сборка](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/BUILD.md) · [Проблемы и предложения](https://github.com/evgbyte/vivo-office-kit-russian/issues)
+Исходники этой сборки и инструкция по сборке находятся в теге v0.6.0-alpha.3. Сообщая об ошибке, укажите версию Vivo, раздел и шаги для воспроизведения. Перед отправкой скриншотов скройте данные аккаунта, устройства и личных файлов. [Исходники релиза](https://github.com/evgbyte/vivo-office-kit-russian/tree/v0.6.0-alpha.3) · [Сборка](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/BUILD.md) · [Сообщить об ошибке](https://github.com/evgbyte/vivo-office-kit-russian/issues/new?template=bug-report.yml) · [Проблемы и предложения](https://github.com/evgbyte/vivo-office-kit-russian/issues)
 
 Шаблоны переключения языка адаптированы из MIT-проекта DrDolomite. При исследовании календаря использованы материалы Benhur2a. Часть ранних переводов подготовлена локально с помощью Argos Translate. Архивы Vivo и данные пользователя в релиз не входят. [DrDolomite](https://github.com/dr-dolomite/vivo-office-kit-english) · [Benhur2a](https://github.com/Benhur2a/vivo-office-kit-translator) · [Лицензия](LICENSE) · [Уведомление Benhur2a](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/LICENSE-BENHUR2A.txt)

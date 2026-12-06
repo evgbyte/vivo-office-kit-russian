@@ -1,0 +1,31 @@
+name: Сообщение об ошибке
+description: Сообщите о проблеме с русификатором Vivo Office Kit
+title: "[Ошибка] "
+body:
+  - type: input
+    id: vivo-version
+    attributes:
+      label: Версия Vivo Office Kit
+      description: Укажите версию программы. Если знаете версию русификатора, добавьте её.
+      placeholder: 7.2.1 CN, Vivo Russian Kit v0.6.0-alpha.3
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Экран или раздел
+      placeholder: Настройки → Синхронизация
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      description: Опишите действия по порядку, ожидаемый результат и что произошло на самом деле.
+      placeholder: |
+        1. Открываю Vivo Office Kit.
+        2. Перехожу в нужный раздел.
+        3. Ожидаю увидеть…
+        4. Вместо этого вижу…
+    validations:
+      required: true
