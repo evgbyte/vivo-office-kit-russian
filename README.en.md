@@ -19,7 +19,7 @@ Installation and rollback work offline. Backups are stored under `.vivo-russian-
 
 - The full Privacy Protection label fits in the settings sidebar, and the Open, Change and Clear labels fit inside their buttons.
 - Chinese captions were corrected in Recorder, the cloud sync panel, Settings and the photo backup card.
-- On the tested 7.2.1 installation, screen mirroring launched from Office Kit displays the menu and phone lock prompts in Russian.
+- **The vivoScreen mirroring window opens in Russian** when launched from Vivo Office Kit 7.2.1 CN on the tested setup. Its menu and locked-phone prompts are also in Russian.
 
 The final build was checked in a running Office Kit 7.2.1 installation. The upgrade from alpha.2 and English rollback were tested on a copy. Install and rollback for 7.0.6 were tested on copies with an earlier build. A clean Windows x64 installation and PCMode still need hands-on testing. Server-rendered windows, some illustrations and phone data can still contain Chinese text. [Compatibility](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/COMPATIBILITY.md) · [Screen mirroring](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/VIVOSCREEN-RESEARCH.md)
 
