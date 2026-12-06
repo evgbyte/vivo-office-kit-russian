@@ -14,7 +14,7 @@ import sys
 import uuid
 
 from asar import MAIN, CONTROL, Asar, build, sha
-from profiles import PROFILES, V721
+from profiles import CATALOG, V721, find_profile
 from localization import VERSION
 from winfiles import checked, probe, describe_error
 from recovery import recover_control
@@ -247,7 +247,7 @@ class Transaction:
 def identify(root):
     config = json.loads((root / "resources/build-config.json").read_bytes())
     if config.get("IS_EXPORT") is not False:
-        raise ValueError("Этот установщик поддерживает китайские сборки 7.0.6 и 7.2.1.")
+        raise ValueError("Этот установщик поддерживает китайские сборки Vivo Office Kit.")
     result = []
     for part, expected in ((MAIN, "pcsuite"), (CONTROL, "vcontrol")):
         path = root / part
@@ -258,34 +258,55 @@ def identify(root):
             package = checked(read_package, path, "Определение версии")
         except (ValueError, KeyError, struct.error) as exc:
             raise ValueError(f"Повреждён заголовок или манифест {path}") from exc
-        if package.get("name") != expected:
+        if not isinstance(package, dict) or package.get("name") != expected:
             raise ValueError(f"Неожиданный компонент в {path}")
-        result.append(package.get("version"))
+        version = package.get("version")
+        if not isinstance(version, str):
+            raise ValueError(f"Не удалось определить версию компонента в {path}")
+        result.append(version)
     return tuple(result)
 
 
-def diagnose(root):
-    version, control = identify(root)
-    adapter = PROFILES.get(version)
-    if adapter is None or control != "3.0.6":
-        raise ValueError(f"Обнаружены Office Kit {version}, VivoControl {control}. Поддерживаются 7.0.6 и 7.2.1 с VivoControl 3.0.6.")
-    hashes = {}
+def archive_hashes(root):
+    return {key: checked(lambda: sha(root / part), root / part, "Проверка SHA-256")
+            for key, part in (("main", MAIN), ("control", CONTROL))}
+
+
+def require_adapter(root, version, control):
+    adapter = find_profile(version, control)
+    if adapter is None:
+        hashes = archive_hashes(root)
+        raise ValueError(f"Обнаружены Office Kit {version}, VivoControl {control}. "
+                         f"Для этой пары нужен проверенный профиль {CATALOG}.\n"
+                         f"main SHA-256 {hashes['main']}\ncontrol SHA-256 {hashes['control']}\n"
+                         "Скопируйте диагностику для разработчика.")
+    return adapter
+
+
+def verify_archives(root, adapter):
+    hashes = archive_hashes(root)
     for key, part in (("main", MAIN), ("control", CONTROL)):
-        digest = checked(lambda: sha(root / part), root / part, "Проверка SHA-256")
+        digest = hashes[key]
         if not adapter.language(part, digest):
-            raise ValueError(f"Office Kit {version}, архив {root / part}: неизвестная SHA-256 {digest}. "
+            raise ValueError(f"Office Kit {adapter.version}, архив {root / part}: неизвестная SHA-256 {digest}. "
                              "Скопируйте диагностику для разработчика.")
-        hashes[key] = digest
-    return adapter, hashes
+    return hashes
+
+
+def diagnose(root):
+    adapter = require_adapter(root, *identify(root))
+    return adapter, verify_archives(root, adapter)
 
 
 def describe(adapter, hashes):
     names = {"zh":"китайский", "en":"английский", "ru":"русский", "ru-old":"предыдущий русский"}
-    return (f"Office Kit {adapter.version} (CN), VivoControl 3.0.6. Архивы: "
+    return (f"Office Kit {adapter.version} (CN), VivoControl {adapter.control_version}. Архивы: "
             + ", ".join(f"{key} — {names[adapter.language(part, hashes[key])]}" for key, part in (("main", MAIN),("control", CONTROL))))
 
 
 def verified_copy(current, saved, legacy, expected):
+    if expected is None:
+        return None
     for path in (saved, current, *legacy):
         if path.is_file() and sha(path) == expected:
             return snapshot(path, saved, expected)
@@ -296,14 +317,15 @@ def operate(root, profile, mode, log=print, progress=None):
     if mode not in LOCALES:
         raise ValueError("Неизвестный язык")
     version, control_version = identify(root)
-    if version not in PROFILES or control_version != "3.0.6":
-        diagnose(root)
+    adapter = require_adapter(root, version, control_version)
+    if mode == "en" and not adapter.english:
+        raise ValueError(f"Для Office Kit {version} ещё нет проверенного профиля восстановления английского.")
     paths = {"main": root / MAIN, "control": root / CONTROL,
              "json": profile / "config.json", "ini": profile / "config.ini"}
     state = root / ".vivo-russian-kit"
     if not (state / "pending.json").exists():
         # Reject unknown or damaged builds before creating installer state.
-        diagnose(root)
+        verify_archives(root, adapter)
     for folder in (state, state / version):
         if folder.is_symlink() or folder.is_junction():
             raise ValueError(f"Каталог копий является ссылкой: {folder}")
@@ -318,9 +340,9 @@ def operate(root, profile, mode, log=print, progress=None):
         tx = Transaction(state, paths, version, root)
         if tx.recover():
             log("Предыдущая незавершённая операция отменена")
-        adapter, versions = diagnose(root)
-        if adapter.version != version:
+        if identify(root) != (version, control_version):
             raise ValueError("Во время диагностики обновился Vivo Office Kit.")
+        versions = verify_archives(root, adapter)
         log(describe(adapter, versions))
         for key,path in paths.items():
             probe(path)
@@ -353,7 +375,7 @@ def operate(root, profile, mode, log=print, progress=None):
             if originals[key] is None:
                 raise ValueError(f"Для {key} требуется проверенный китайский оригинал {version} (SHA-256 {expected}).")
             saved = vault / f"{key}-english.asar"
-            found = verified_copy(current, saved, [state / saved.name], adapter.english[relative])
+            found = verified_copy(current, saved, [state / saved.name], adapter.english.get(relative))
             if found:
                 english[key] = found
 
@@ -403,7 +425,7 @@ def operate(root, profile, mode, log=print, progress=None):
         log("Готово. Можно открыть Vivo Office Kit.")
 
 def main():
-    parser = argparse.ArgumentParser(description="Смена языка Vivo Office Kit 7.0.6 и 7.2.1")
+    parser = argparse.ArgumentParser(description="Смена языка поддерживаемых китайских сборок Vivo Office Kit")
     parser.add_argument("language", choices=LOCALES)
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()

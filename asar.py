@@ -103,7 +103,7 @@ def build(source, destination, component=MAIN, profile=V706):
     with source.open("rb") as file:
         archive = Asar(file)
         package = json.loads(archive.read("package.json"))
-        expected = ("pcsuite", profile.version) if component == MAIN else ("vcontrol", "3.0.6")
+        expected = ("pcsuite", profile.version) if component == MAIN else ("vcontrol", profile.control_version)
         if (package["name"], package["version"]) != expected:
             raise ValueError("Версия архива Vivo не поддерживается")
         changes = changes_for(archive, component == CONTROL, profile)

@@ -1,4 +1,6 @@
-# Vivo Russian Kit · v0.6.0-alpha.3
+# Vivo Russian Kit · v0.6.1-alpha.1
+
+This local build accepts verified profiles for future China builds from a `compatibility.json` file beside the EXE. Each future build requires a matching profile. The download links below point to the published v0.6.0-alpha.3. [Profile format and verification](VERSION-ADAPTERS.md)
 
 [Русский README](README.md)
 

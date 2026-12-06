@@ -1,4 +1,6 @@
-# Vivo Russian Kit · v0.6.0-alpha.3
+# Русификатор Vivo Office Kit · Vivo Russian Kit v0.6.1-alpha.1
+
+Локальная сборка принимает проверенные профили будущих китайских сборок из файла `compatibility.json` рядом с EXE. Для каждой будущей версии нужен отдельный профиль. Ссылки ниже ведут к опубликованной v0.6.0-alpha.3. [Формат профиля и процедура проверки](VERSION-ADAPTERS.md)
 
 [English README](README.en.md)
 

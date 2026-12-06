@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from asar import MAIN, CONTROL
+from asar import MAIN, CONTROL, sha
 from install import diagnose, operate, require_space
 from localization import standalone_russian, tiny_messages
 from audit import bundled
-from profiles import V706, V721, PROFILES
+from profiles import V706, V721, PROFILES, load_catalog
 from winfiles import checked, probe, describe_error
 
 
@@ -25,6 +25,53 @@ def package(path, name, version):
 
 
 class ProfileTests(unittest.TestCase):
+    def test_new_build_needs_verified_catalog_and_exact_archive_pair(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            catalog = root / "compatibility.json"
+            package(root / MAIN, "pcsuite", "8.0.0")
+            package(root / CONTROL, "vcontrol", "4.0.0")
+            (root / "resources/build-config.json").write_text('{"IS_EXPORT":false}')
+            main, control = sha(root / MAIN), sha(root / CONTROL)
+            entry = {"office": "8.0.0", "control": "4.0.0", "tiny": V721.tiny,
+                     "css": V721.css, "chunks": V721.chunks,
+                     "original": {"main": main, "control": control},
+                     "russian": {"main": "1" * 64, "control": "2" * 64}}
+            with patch("profiles.catalog_path", return_value=catalog):
+                with self.assertRaisesRegex(ValueError, "control SHA-256 " + control):
+                    operate(root, root / "profile", "ru")
+                catalog.write_text(json.dumps({"schema": 1, "profiles": [entry]}), encoding="utf8")
+                adapter, hashes = diagnose(root)
+                self.assertEqual(adapter.control_version, "4.0.0")
+                self.assertEqual(hashes, {"main": main, "control": control})
+                self.assertFalse(adapter.english)
+                with self.assertRaisesRegex(ValueError, "восстановления английского"):
+                    operate(root, root / "profile", "en")
+                with (root / CONTROL).open("ab") as archive:
+                    archive.write(b"changed")
+                with self.assertRaisesRegex(ValueError, "неизвестная SHA-256"):
+                    operate(root, root / "profile", "ru")
+                package(root / CONTROL, "vcontrol", "4.0.1")
+                with self.assertRaisesRegex(ValueError, "проверенный профиль"):
+                    operate(root, root / "profile", "ru")
+                self.assertFalse((root / ".vivo-russian-kit").exists())
+
+    def test_catalog_cannot_override_builtin_or_supply_archive_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "compatibility.json"
+            entry = {"office": "7.2.1", "control": "3.0.6", "tiny": V721.tiny,
+                     "css": V721.css, "chunks": V721.chunks,
+                     "original": {"main": "1" * 64, "control": "2" * 64},
+                     "russian": {"main": "3" * 64, "control": "4" * 64}}
+            path.write_text(json.dumps({"schema": 1, "profiles": [entry]}), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "новая версия"):
+                load_catalog(path)
+            entry["office"] = "8.0.0"
+            entry["css"] = {**V721.css, next(iter(V721.css)): "../other.css"}
+            path.write_text(json.dumps({"schema": 1, "profiles": [entry]}), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "карта CSS"):
+                load_catalog(path)
+
     def test_hashes_and_component_pair(self):
         for profile in PROFILES.values():
             for kind in (profile.original, profile.english, profile.russian):

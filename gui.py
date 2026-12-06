@@ -36,7 +36,7 @@ def main():
     panel.pack(fill="both", expand=True)
     panel.columnconfigure(0, weight=1)
     panel.rowconfigure(4, weight=1)
-    ttk.Label(panel, text=f"Vivo Russian Kit {VERSION} · Office Kit 7.0.6 и 7.2.1").grid(row=0, columnspan=2, sticky="w")
+    ttk.Label(panel, text=f"Vivo Russian Kit {VERSION} · Office Kit (CN)").grid(row=0, columnspan=2, sticky="w")
     ttk.Label(panel, text="Перед сменой языка полностью закройте Office Kit и VivoControl.").grid(
         row=1, columnspan=2, sticky="w", pady=(6, 12))
     location = tk.StringVar(value=str(find_installation()))

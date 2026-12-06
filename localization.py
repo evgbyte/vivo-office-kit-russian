@@ -23,7 +23,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.6.0-alpha.3"
+VERSION = "v0.6.1-alpha.1"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -309,7 +309,7 @@ def changes_for(archive, control, profile=V706):
     else:
         filename = ELECTRON + "locales-ru_RU.js"
         index = archive.read(filename).decode()
-        if profile == V721:
+        if profile.modern:
             cn = split_catalog(archive, "zh_CN")
             ru = split_catalog(archive, "ru_RU")
             changes[filename] = standalone_russian(index, cn, ru, translate).encode()
@@ -327,7 +327,7 @@ def changes_for(archive, control, profile=V706):
         changes[filename] = ("tinymce.addI18n('ru_RU'," + compact(updated) + ");\n").encode()
         for filename in TARGETS:
             changes[filename] = patch_js(filename, archive.read(filename))
-        if profile == V721:
+        if profile.modern:
             extra = ELECTRON + "camera-preview~notice-prompt.js"
             changes[extra] = patch_js(extra, archive.read(extra), (1, 0, 1))
     for filename, entry in archive.entries.items():
@@ -340,31 +340,37 @@ def changes_for(archive, control, profile=V706):
         else:
             role = filename
             leaf = Path(filename).stem
-            if profile == V721 and leaf.isdigit():
+            if profile.modern and leaf.isdigit():
                 role = ELECTRON + str(profile.chunks.get(int(leaf), 9000)) + ".js"
             patched = patch_reviewed(role, patch_desktop(role, text))
             patched = patch_visible(patched, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
-        if not control and profile == V721:
-            patched = patch_mirror_launch(Path(filename).name, patch_live_labels(Path(filename).name, patched))
+        if not control and profile.modern:
+            live_leaf = "134.js" if role == ELECTRON + "125.js" else ("" if leaf.isdigit() else Path(filename).name)
+            patched = patch_live_labels(live_leaf, patched)
+            if profile == V721:
+                patched = patch_mirror_launch(Path(filename).name, patched)
         if patched != text:
             changes[filename] = patched.encode()
     if not control:
         def css_file(name):
             return ELECTRON + profile.css.get(name, name)
         def css_rules(rules):
-            if profile == V721:
+            if profile.modern:
                 for old, new in (("516547fb","073b4826"), ("313d7751","2d9672d8"),
                                  ("30a51525","fc27b3a4"), ("003b6675","056a82ea")):
                     rules = rules.replace(old, new)
+            if profile.scopes:
+                rules = re.sub(r"data-v-([0-9a-f]{8})",
+                               lambda match: "data-v-" + profile.scopes.get(match[1], match[1]), rules)
             return rules
         filename = css_file("118.6bfeb833.css")
         css = archive.read(filename).decode()
         changes[filename] = (css + css_rules(SETTINGS_CSS)).encode()
-        if profile == V721:
-            changes[filename] += SETTINGS_LAYOUT_721.encode()
+        if profile.modern:
+            changes[filename] += css_rules(SETTINGS_LAYOUT_721).encode()
         record_css = css_file("125.60ea279b.css")
-        rules = RECORD_CSS_706 if profile == V706 else RECORD_CSS_721
-        changes[record_css] = archive.read(record_css) + rules.encode()
+        rules = RECORD_CSS_721 if profile.modern else RECORD_CSS_706
+        changes[record_css] = archive.read(record_css) + css_rules(rules).encode()
         filename = ELECTRON + "module-share-preview.html"
         html = archive.read(filename).decode()
         changes[filename] = splice_once(html, ">正在加载...</div>", ">Загрузка…</div>").encode()

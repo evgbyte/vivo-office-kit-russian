@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Verified input pairs and resource paths for Chinese Windows builds."""
 from dataclasses import dataclass
+import json
 from pathlib import Path
+import re
+import sys
 
 MAIN = Path("resources/app.asar")
 CONTROL = Path("vivoControl/resources/app.asar")
@@ -16,10 +19,13 @@ class Profile:
     tiny: str
     css: dict
     chunks: dict
+    control_version: str = "3.0.6"
+    modern: bool = False
+    scopes: dict | None = None
 
     def language(self, component, digest):
         for label, hashes in (("ru", self.russian), ("zh", self.original), ("en", self.english)):
-            if hashes[component] == digest:
+            if component in hashes and hashes[component] == digest:
                 return label
         if digest in self.previous.get(component, ()):
             return "ru-old"
@@ -50,5 +56,106 @@ V721 = Profile("7.2.1",
      "128.7af6a0f7.css":"137.504b761e.css", "135.34f30a61.css":"143.87bb4230.css",
      "137.0b9bdd42.css":"145.67cfedfd.css"},
     {134:125,135:126,136:127,137:128,142:134,143:135,144:136,145:137,
-     148:140,155:147,167:158,171:163,173:165,176:171})
+     148:140,155:147,167:158,171:163,173:165,176:171}, modern=True)
 PROFILES = {p.version:p for p in (V706, V721)}
+
+CATALOG = "compatibility.json"
+VERSION_NUMBER = re.compile(r"[0-9]{1,5}(?:\.[0-9]{1,5}){2,3}")
+HASH = re.compile(r"[0-9a-f]{64}")
+CSS_NAME = re.compile(r"[0-9]{1,5}\.[0-9a-f]{8}\.css")
+CHUNK = re.compile(r"[1-9][0-9]{0,4}")
+SCOPE = re.compile(r"[0-9a-f]{8}")
+PARTS = {"main": MAIN, "control": CONTROL}
+
+
+def catalog_path():
+    location = Path(sys.executable) if getattr(sys, "frozen", False) else Path(__file__)
+    return location.resolve().with_name(CATALOG)
+
+
+def matching(pattern, value):
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def hash_pair(value):
+    if not isinstance(value, dict) or set(value) != PARTS.keys():
+        raise ValueError("Требуются SHA-256 основного архива и VivoControl")
+    if not all(matching(HASH, digest) for digest in value.values()):
+        raise ValueError("Ожидаются полные SHA-256 в нижнем регистре")
+    return {part: value[name] for name, part in PARTS.items()}
+
+
+def parse_profile(entry):
+    required = {"office", "control", "original", "russian", "tiny", "css", "chunks"}
+    optional = {"english", "previous", "scopes"}
+    if not isinstance(entry, dict) or not required <= entry.keys() or entry.keys() - (required | optional):
+        raise ValueError("Неверные поля профиля")
+    office, control = entry["office"], entry["control"]
+    if not all(matching(VERSION_NUMBER, value) for value in (office, control)) or office in PROFILES:
+        raise ValueError("Ожидалась новая версия Office Kit и версия VivoControl")
+    if not matching(re.compile(r"[0-9]{12}"), entry["tiny"]):
+        raise ValueError("Неверный каталог TinyMCE")
+    css, chunks, scopes = entry["css"], entry["chunks"], entry.get("scopes", {})
+    if not isinstance(css, dict) or set(css) != V721.css.keys() or not all(
+        matching(CSS_NAME, value) for value in css.values()
+    ) or len(set(css.values())) != len(css):
+        raise ValueError("Неверная карта CSS")
+    if not isinstance(chunks, dict) or not all(
+        matching(CHUNK, key) and type(value) is int and 0 < value < 100000
+        for key, value in chunks.items()
+    ) or not set(V721.chunks.values()) <= set(chunks.values()) or len(set(chunks.values())) != len(chunks):
+        raise ValueError("Неверная карта чанков")
+    if not isinstance(scopes, dict) or not all(
+        matching(SCOPE, key) and matching(SCOPE, value) for key, value in scopes.items()
+    ):
+        raise ValueError("Неверная карта селекторов")
+    original, russian = hash_pair(entry["original"]), hash_pair(entry["russian"])
+    english = hash_pair(entry["english"]) if "english" in entry else {}
+    previous = entry.get("previous", {})
+    if not isinstance(previous, dict) or previous.keys() - PARTS.keys() or not all(
+        isinstance(values, list) and all(matching(HASH, value) for value in values)
+        for values in previous.values()
+    ):
+        raise ValueError("Неверные SHA-256 предыдущих русских архивов")
+    for name, part in PARTS.items():
+        hashes = [original[part], russian[part], *previous.get(name, ())]
+        if part in english:
+            hashes.append(english[part])
+        if len(set(hashes)) != len(hashes):
+            raise ValueError("Один SHA-256 указан для нескольких состояний архива")
+    return Profile(office, original, english, russian,
+                   {PARTS[name]: tuple(values) for name, values in previous.items()},
+                   entry["tiny"], css, {int(key): value for key, value in chunks.items()},
+                   control_version=control, modern=True, scopes=scopes)
+
+
+def load_catalog(path):
+    try:
+        with path.open("rb") as file:
+            data = file.read(65537)
+    except FileNotFoundError:
+        return {}
+    try:
+        if len(data) > 65536:
+            raise ValueError("Файл превышает 64 КиБ")
+        catalog = json.loads(data)
+        if not isinstance(catalog, dict) or set(catalog) != {"schema", "profiles"} or (
+            type(catalog["schema"]) is not int or catalog["schema"] != 1
+        ) or not isinstance(catalog["profiles"], list):
+            raise ValueError("Ожидался каталог профилей формата 1")
+        profiles = {}
+        for entry in catalog["profiles"]:
+            profile = parse_profile(entry)
+            if profile.version in profiles:
+                raise ValueError(f"Дублируется профиль Office Kit {profile.version}")
+            profiles[profile.version] = profile
+        return profiles
+    except ValueError as exc:
+        raise ValueError(f"Не удалось прочитать {path.name}. {exc}") from exc
+
+
+def find_profile(version, control_version):
+    profile = PROFILES.get(version)
+    if profile is None:
+        profile = load_catalog(catalog_path()).get(version)
+    return profile if profile and control_version == profile.control_version else None
