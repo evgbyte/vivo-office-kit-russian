@@ -23,7 +23,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.6.1-alpha.1"
+VERSION = "v0.6.1-alpha.2"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -86,6 +86,21 @@ SETTINGS_LAYOUT_721 = """
 .v-talk-setup .vivo-btn.primary.small .btn-text {
     width: auto;
     padding-inline: 10px;
+}
+"""
+
+FILE_SIDEBAR_721 = """
+.file-manager-container .fm-side-bar:not(.sm-layout) {
+    flex: 0 0 220px;
+    width: 220px;
+}
+.file-manager-container .fm-side-bar:not(.sm-layout) + .fm-main {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.fm-side-bar .leftbar-menu-item:not(.only-icon) .left .name[data-v-6a8b707c] {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 """
 
@@ -367,7 +382,7 @@ def changes_for(archive, control, profile=V706):
         css = archive.read(filename).decode()
         changes[filename] = (css + css_rules(SETTINGS_CSS)).encode()
         if profile.modern:
-            changes[filename] += css_rules(SETTINGS_LAYOUT_721).encode()
+            changes[filename] += css_rules(SETTINGS_LAYOUT_721 + FILE_SIDEBAR_721).encode()
         record_css = css_file("125.60ea279b.css")
         rules = RECORD_CSS_721 if profile.modern else RECORD_CSS_706
         changes[record_css] = archive.read(record_css) + css_rules(rules).encode()

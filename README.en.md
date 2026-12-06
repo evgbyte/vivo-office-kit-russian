@@ -1,4 +1,6 @@
-# Vivo Russian Kit · v0.6.1-alpha.1
+# Vivo Russian Kit · v0.6.1-alpha.2
+
+File category names fit alongside their counts in the Files sidebar of Office Kit 7.2.1.
 
 This local build accepts verified profiles for future China builds from a `compatibility.json` file beside the EXE. Each future build requires a matching profile. The download links below point to the published v0.6.0-alpha.3. [Profile format and verification](VERSION-ADAPTERS.md)
 
