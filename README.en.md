@@ -1,3 +1,7 @@
+# Local test build v0.6.0-alpha.3 for Office Kit 7.2.1 CN
+
+The full Russian label for Privacy Protection fits in the settings sidebar.
+
 # Local test build v0.6.0-alpha.2 for Office Kit 7.2.1 CN
 
 The small action buttons in Sync, General settings and BlueLM now fit their Russian labels with padding on both sides.
