@@ -1,38 +1,30 @@
-# Vivo Russian Kit · v0.1.0-alpha
+# Vivo Russian Kit · v0.6.0-alpha.3
 
 [Русский README](README.md)
 
-An experimental Russian localization patch for the **China edition of Vivo Office Kit 7.0.6 (7.0.6.0)** and its **VivoControl 3.0.6** component on Windows x64.
+A preview of the Russian localization for the **China editions of Vivo Office Kit 7.2.1 and 7.0.6**, with **VivoControl 3.0.6**, on Windows x64. The installer verifies the Vivo file hashes before replacing any archives. [Vivo Office Kit website](https://pc.vivo.com/#/)
 
-## Use the portable installer
+[Download the Windows x64 installer](https://github.com/evgbyte/vivo-office-kit-russian/releases/download/v0.6.0-alpha.3/Vivo-Russian-Kit-v0.6.0-alpha.3-Windows-x64.zip) · [Release notes and SHA-256](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.6.0-alpha.3)
 
-1. Download the Windows x64 ZIP from [v0.1.0-alpha](https://github.com/evgbyte/vivo-office-kit-russian/releases/tag/v0.1.0-alpha) and extract the entire folder. Python and Tcl/Tk are bundled. Keep `_internal` beside `Vivo Russian Kit.exe`.
-2. Launch Vivo Office Kit once under your usual Windows account, then close Office Kit and VivoControl, including their system tray windows.
-3. Run `Vivo Russian Kit.exe` as administrator under that same Windows account. Select the Vivo installation folder if prompted.
-4. Choose **Установить русский** (Install Russian). After the installer reports success, open Vivo Office Kit manually.
-5. Choose **Вернуть китайский** (Restore Chinese) or **Вернуть английский** (Restore English) to undo. English restore requires a matching pair of saved English archives.
+## Install or restore a language
 
-The installer checks the China build marker, both archive hashes and file locks. It saves verified originals and any matching English pair under `.vivo-russian-kit` inside the Vivo installation. Upgrades from the supported English patch use its original `app.asar.en-kit.bak` files. Allow about 3 GB of free space. If interrupted, open the installer again. Its local journal can recover the previous files when they are still in the expected state. Temporary settings copies can remain next to the Vivo profile after an interruption. Keep them local.
+1. Extract the entire ZIP. Keep `_internal` beside `Vivo Russian Kit.exe`. Python and Tcl/Tk are included.
+2. If you have never opened Vivo Office Kit, launch it once under your usual Windows account. Then fully exit Office Kit, VivoControl and the mirroring window. Use the Office Kit tray icon to exit the app.
+3. Run `Vivo Russian Kit.exe` as administrator under that same account. Select **«Проверить совместимость»** (Check compatibility), then **«Установить русский»** (Install Russian). Reopen Office Kit when the installer reports success.
+4. To roll back, close Vivo and select **«Вернуть китайский»** (Restore Chinese) or **«Вернуть английский»** (Restore English). English restoration requires a verified pair of saved English archives.
 
-## Coverage and testing
+Installation and rollback work offline. Backups are stored under `.vivo-russian-kit` in the Vivo installation folder. If installation is interrupted, open the installer again to check its state. Run the compatibility check again after an official Vivo update. If the update replaces the patched resources, you may need to reapply the Russian localization. [Troubleshooting](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/TROUBLESHOOTING.md)
 
-The alpha fills missing or empty Chinese-baseline dictionary entries, adds the 183-key Recorder dictionary and activates VivoControl's built-in `vru` dictionary (156 keys). It also patches selected hard-coded labels in local windows. The [Russian README](README.md) contains the dictionary counts. Some additions are machine-translated and need review. Cloud pages, native windows and texts outside the audited resources can still contain Chinese.
+## What changed in 7.2.1
 
-Both archives were tested on copies of the matching originals. Tests exercised Russian install, repeat install, Chinese restore and English restore with SHA-256 verification. Modified JavaScript passed `node --check`. In-app navigation, phone pairing, cloud sync and all Recorder workflows still need end-to-end testing.
+- The full Privacy Protection label fits in the settings sidebar, and the Open, Change and Clear labels fit inside their buttons.
+- Chinese captions were corrected in Recorder, the cloud sync panel, Settings and the photo backup card.
+- On the tested 7.2.1 installation, screen mirroring launched from Office Kit displays the menu and phone lock prompts in Russian.
 
-## Development
+The final build was checked in a running Office Kit 7.2.1 installation. The upgrade from alpha.2 and English rollback were tested on a copy. Install and rollback for 7.0.6 were tested on copies with an earlier build. A clean Windows x64 installation and PCMode still need hands-on testing. Server-rendered windows, some illustrations and phone data can still contain Chinese text. [Compatibility](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/COMPATIBILITY.md) · [Screen mirroring](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/VIVOSCREEN-RESEARCH.md)
 
-From a Windows x64 PowerShell prompt with Python 3.14 x64 and Tcl/Tk:
+## Source code and credits
 
-```powershell
-python -m unittest -v
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onedir --windowed --name "Vivo Russian Kit" --add-data "ru-supplement.json:." gui.py
-```
+The v0.6.0-alpha.3 tag contains the release source and build instructions. When reporting an issue, include the Vivo version, affected screen and steps to reproduce it. Remove account, device and personal file details from screenshots before sharing them. [Release source](https://github.com/evgbyte/vivo-office-kit-russian/tree/v0.6.0-alpha.3) · [Build guide](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/BUILD.md) · [Issues](https://github.com/evgbyte/vivo-office-kit-russian/issues)
 
-Add both READMEs and [LICENSE](LICENSE) to `dist/Vivo Russian Kit`. Include the Python, Tcl/Tk and PyInstaller license notices before packaging that whole directory. To run directly from source, launch `Vivo Russian Kit.cmd` as administrator or run `python .\install.py ru "C:\Program Files (x86)\pcsuite"` in an elevated terminal. Use `en` or `zh` to restore. `audit.py` compares the archive dictionaries locally.
-
-## Credits and privacy
-
-Three locale-guard patterns were adapted from DrDolomite's MIT-licensed [vivo-office-kit-english](https://github.com/dr-dolomite/vivo-office-kit-english). The upstream copyright notice and MIT license are retained in [LICENSE](LICENSE). Some supplemental strings were translated offline with [Argos Translate](https://github.com/argosopentech/argos-translate) zh→en and en→ru models. No model files, Vivo archives, user profiles, credentials or backups are distributed. Please remove private details before sharing screenshots or issue reports.
+The project adapts DrDolomite's MIT-licensed locale patterns and draws on Benhur2a's calendar research. Some earlier strings were translated offline with Argos Translate. The release contains no Vivo archives or user data. [DrDolomite](https://github.com/dr-dolomite/vivo-office-kit-english) · [Benhur2a](https://github.com/Benhur2a/vivo-office-kit-translator) · [License](LICENSE) · [Benhur2a notice](https://github.com/evgbyte/vivo-office-kit-russian/blob/v0.6.0-alpha.3/LICENSE-BENHUR2A.txt)
