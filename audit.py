@@ -22,9 +22,9 @@ def unescape(match):
         return chr(int(code[1:], 16))
     return {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}.get(code, code)
 
-def bundled(text):
+def bundled(text, definitions=None):
     catalog = next(json.loads(m[0]) for m in MODULES.finditer(text) if "./framework.json" in json.loads(m[0]))
-    modules = {int(m["id"]): json.loads(ESCAPE.sub(unescape, m["body"])) for m in LITERAL.finditer(text)}
+    modules = {int(m["id"]): json.loads(ESCAPE.sub(unescape, m["body"])) for m in LITERAL.finditer(text if definitions is None else definitions)}
     return {name[2:]: modules[number] for name, number in catalog.items()}
 
 def flat(value, key=()):
@@ -59,14 +59,17 @@ def audit(path):
             name = f"dist/electron/locales-{tag}.js"
             if name not in archive.entries:
                 continue
-            resources = {"bundle/" + k: v for k, v in bundled(archive.read(name).decode()).items()}
+            index = archive.read(name).decode()
+            owner = None if LITERAL.search(index) else archive.read("dist/electron/child-window.js").decode()
+            resources = {"bundle/" + k: v for k, v in bundled(index, owner).items()}
             loose = f"dist/electron/locales/{tag}/"
             for entry in archive.entries:
                 if entry.startswith(loose) and entry.endswith(".json"):
                     resources["loose/" + entry[len(loose):]] = json.loads(archive.read(entry))
                 if re.fullmatch(rf"dist/electron/static/tinymce/\d+/langs/{tag}\.js", entry):
                     text = archive.read(entry).decode()
-                    resources["TinyMCE"] = json.loads(text.split(",", 1)[1].rsplit(")", 1)[0])
+                    from localization import tiny_messages
+                    resources["TinyMCE"] = tiny_messages(text)
             dictionaries[tag] = resources
         if not dictionaries:
             prefix = "dist/assets/lang/"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Build a Russian ASAR locally from the verified vivo 7.0.6 original."""
+"""Build a Russian ASAR locally from the verified Vivo original."""
 import hashlib
 import json
 import re
@@ -7,16 +7,10 @@ import shutil
 import struct
 from pathlib import Path
 
-MAIN = Path("resources/app.asar")
-CONTROL = Path("vivoControl/resources/app.asar")
-ORIGINAL = {
-    MAIN: "35ffb46ab7979ddc5250c66393dd6fb35210739dab4fd125a94462f72a7f96e0",
-    CONTROL: "83b5a7073fe4454171191a8bfa64660703744c27f0296e2b3e4ed1f34ef323e0",
-}
-ENGLISH = {
-    MAIN: "c2014b198912233f2c57ba843f28dd62949a2e1b15dd129b0a4fb0c3161affdc",
-    CONTROL: "0cf83c0a168bc550be80311d6a036ceb556a22846d22daef4c309b6e2219f56c",
-}
+from profiles import CONTROL, MAIN, V706
+
+ORIGINAL = V706.original
+ENGLISH = V706.english
 
 # The three locale guards were identified by DrDolomite (MIT).
 GUARDS = (
@@ -85,12 +79,12 @@ def integrity(data, block_size):
         "blocks": [checksum(data[i:i + block_size]) for i in range(0, len(data), block_size)],
     }
 
-def patch_js(name, data):
+def patch_js(name, data, expected_counts=None):
     counts = []
     for pattern, replacement in GUARDS:
         data, count = re.subn(pattern, replacement, data)
         counts.append(count)
-    if tuple(counts) != TARGETS[name]:
+    if tuple(counts) != (expected_counts or TARGETS[name]):
         raise ValueError(f"Неожиданное число языковых ограничений в {name}: {counts}")
     if name.endswith("/renderer.js"):
         for source, (target, expected) in LABELS.items():
@@ -101,18 +95,18 @@ def patch_js(name, data):
             data = data.replace(old, new)
     return data
 
-def build(source, destination, component=MAIN):
+def build(source, destination, component=MAIN, profile=V706):
     from localization import changes_for
 
-    if sha(source) != ORIGINAL[component]:
+    if sha(source) != profile.original[component]:
         raise ValueError("SHA‑256 оригинального архива Vivo не совпадает")
     with source.open("rb") as file:
         archive = Asar(file)
         package = json.loads(archive.read("package.json"))
-        expected = ("pcsuite", "7.0.6") if component == MAIN else ("vcontrol", "3.0.6")
+        expected = ("pcsuite", profile.version) if component == MAIN else ("vcontrol", "3.0.6")
         if (package["name"], package["version"]) != expected:
             raise ValueError("Версия архива Vivo не поддерживается")
-        changes = changes_for(archive, component == CONTROL)
+        changes = changes_for(archive, component == CONTROL, profile)
         next_offset = source.stat().st_size - archive.base
         for name, data in changes.items():
             entry = archive.entries[name]

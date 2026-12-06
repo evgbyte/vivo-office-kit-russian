@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from profiles import V706, V721
 from desktop import TEXT, patch_desktop
 from cloud_webview import localized_preload
 from extra_windows import COPY, CSS_SUFFIX, LOADING_HTML
@@ -21,7 +22,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.5.0-alpha"
+VERSION = "v0.6.0-alpha"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -59,6 +60,31 @@ SETTINGS_CSS = """
     flex: 1 1 auto !important; min-width: 0; width: auto !important;
 }
 .pcScreen_screen_2vp1O .list-text-explain { white-space: normal; overflow-wrap: anywhere; }
+"""
+
+RECORD_CSS_706 = """
+.sidebar .sidebar-content .menu-list .menu-item[data-v-18ae09ec] {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) max-content;
+    align-items: center; column-gap: 6px; min-height: 38px; height: auto;
+}
+.sidebar .sidebar-content .menu-list .menu-item .label[data-v-18ae09ec] {
+    white-space: normal; word-break: normal; overflow-wrap: normal; margin-inline: 0;
+}
+.sidebar .sidebar-content .menu-list .menu-item .value[data-v-18ae09ec] {
+    position: static; white-space: nowrap; justify-self: end; margin-inline: 0;
+}
+"""
+RECORD_CSS_721 = """
+.sidebar .sidebar-content .leftbar-menu .leftbar-menu-item:not(.only-icon) {
+    display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 6px;
+    min-height: 40px; height: auto; align-items: center;
+}
+.sidebar .sidebar-content .leftbar-menu-item .left .name[data-v-6a8b707c] {
+    white-space: normal; word-break: normal; overflow-wrap: normal; line-height: 1.2;
+}
+.sidebar .sidebar-content .leftbar-menu-item .right[data-v-6a8b707c] {
+    position: static; margin-inline: 0; white-space: nowrap;
+}
 """
 
 def tokens(text):
@@ -142,7 +168,8 @@ def patch_bundle(text, base, translate):
     return text
 
 def tiny_messages(text):
-    return json.loads(text.split(",", 1)[1].rsplit(")", 1)[0])
+    body = text.split(",", 1)[1].rsplit(")", 1)[0]
+    return json.loads(re.sub(r",\s*}\s*$", "}", body))
 
 def patch_visible(text, translate):
     def replace(match):
@@ -171,7 +198,29 @@ def patch_control_code(text):
     return splice_once(text, 'LANG_MAP={zh_CN:',
                        'LANG_MAP={ru_RU:{lang:"vru",isRtl:!1},zh_CN:')
 
-def changes_for(archive, control):
+def split_catalog(archive, tag):
+    """7.2.1 ships its module map separately from the dictionary definitions."""
+    index = archive.read(ELECTRON + "locales-" + tag + ".js").decode()
+    from audit import bundled
+    owner = archive.read(ELECTRON + "child-window.js").decode()
+    return bundled(index, owner)
+
+
+def standalone_russian(index, chinese, russian, translate):
+    # The locale chunk is shared by the renderer and both child runtimes.
+    # Give its map private IDs so loading it cannot change another locale.
+    match = next(m for m in MODULES.finditer(index) if "./framework.json" in m[0])
+    names = dict.fromkeys([*russian, *chinese])
+    ids = {"./" + name: 190001 + i for i, name in enumerate(names)}
+    modules = []
+    for name in names:
+        updated = supplement(chinese[name], russian.get(name, {}), translate) if name in chinese else russian[name]
+        modules.append(str(ids["./" + name]) + ":function(e){e.exports=JSON.parse(" + compact(compact(updated)) + ")}")
+    index = splice_once(index, match[0], compact(ids))
+    return splice_once(index, "],{", "],{" + ",".join(modules) + ",")
+
+
+def changes_for(archive, control, profile=V706):
     from asar import TARGETS, patch_js
     from audit import bundled
 
@@ -197,20 +246,29 @@ def changes_for(archive, control):
             raise ValueError("Не найден заголовок окна удалённого управления")
         changes[filename] = splice_once(text, title[0], "<title>" + translate(title[1]) + "</title>").encode()
     else:
-        cn = bundled(archive.read(ELECTRON + "locales-zh_CN.js").decode())
         filename = ELECTRON + "locales-ru_RU.js"
-        changes[filename] = patch_bundle(archive.read(filename).decode(), cn, translate).encode()
+        index = archive.read(filename).decode()
+        if profile == V721:
+            cn = split_catalog(archive, "zh_CN")
+            ru = split_catalog(archive, "ru_RU")
+            changes[filename] = standalone_russian(index, cn, ru, translate).encode()
+        else:
+            cn = bundled(archive.read(ELECTRON + "locales-zh_CN.js").decode())
+            changes[filename] = patch_bundle(index, cn, translate).encode()
         filename = ELECTRON + "locales/ru_RU/framework.json"
         current = json.loads(archive.read(filename))
         base = json.loads(archive.read(ELECTRON + "locales/zh_CN/framework.json"))
         changes[filename] = compact(supplement(base, current, translate)).encode()
-        filename = ELECTRON + TINY + "ru_RU.js"
+        filename = ELECTRON + f"static/tinymce/{profile.tiny}/langs/" + "ru_RU.js"
         current = tiny_messages(archive.read(filename).decode())
-        base = tiny_messages(archive.read(ELECTRON + TINY + "zh_CN.js").decode())
+        base = tiny_messages(archive.read(ELECTRON + f"static/tinymce/{profile.tiny}/langs/" + "zh_CN.js").decode())
         updated = supplement(base, current, translate)
         changes[filename] = ("tinymce.addI18n('ru_RU'," + compact(updated) + ");\n").encode()
         for filename in TARGETS:
             changes[filename] = patch_js(filename, archive.read(filename))
+        if profile == V721:
+            extra = ELECTRON + "camera-preview~notice-prompt.js"
+            changes[extra] = patch_js(extra, archive.read(extra), (1, 0, 1))
     for filename, entry in archive.entries.items():
         if "offset" not in entry or not scope(filename, control):
             continue
@@ -219,26 +277,35 @@ def changes_for(archive, control):
         if control:
             patched = patch_visible(text, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
         else:
-            patched = patch_reviewed(filename, patch_desktop(filename, text))
+            role = filename
+            leaf = Path(filename).stem
+            if profile == V721 and leaf.isdigit():
+                role = ELECTRON + str(profile.chunks.get(int(leaf), 9000)) + ".js"
+            patched = patch_reviewed(role, patch_desktop(role, text))
             patched = patch_visible(patched, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
         if patched != text:
             changes[filename] = patched.encode()
     if not control:
-        filename = ELECTRON + "118.6bfeb833.css"
+        def css_file(name):
+            return ELECTRON + profile.css.get(name, name)
+        def css_rules(rules):
+            if profile == V721:
+                for old, new in (("516547fb","073b4826"), ("313d7751","2d9672d8"),
+                                 ("30a51525","fc27b3a4"), ("003b6675","056a82ea")):
+                    rules = rules.replace(old, new)
+            return rules
+        filename = css_file("118.6bfeb833.css")
         css = archive.read(filename).decode()
-        changes[filename] = (css + SETTINGS_CSS).encode()
-        record_css = ELECTRON + "125.60ea279b.css"
-        changes[record_css] = archive.read(record_css) + (
-            "\n.sidebar .menu-list .menu-item { column-gap: 6px; }"
-            "\n.sidebar .menu-list .menu-item .label[data-v-18ae09ec] { min-width: 0; overflow-wrap: normal; }"
-            "\n.sidebar .menu-list .menu-item .value[data-v-18ae09ec] { flex-shrink: 0; }"
-        ).encode()
+        changes[filename] = (css + css_rules(SETTINGS_CSS)).encode()
+        record_css = css_file("125.60ea279b.css")
+        rules = RECORD_CSS_706 if profile == V706 else RECORD_CSS_721
+        changes[record_css] = archive.read(record_css) + rules.encode()
         filename = ELECTRON + "module-share-preview.html"
         html = archive.read(filename).decode()
         changes[filename] = splice_once(html, ">正在加载...</div>", ">Загрузка…</div>").encode()
         for name, suffix in CSS_SUFFIX.items():
-            file = ELECTRON + name
-            changes[file] = changes.get(file, archive.read(file)) + ("\n" + suffix).encode()
+            file = css_file(name)
+            changes[file] = changes.get(file, archive.read(file)) + ("\n" + css_rules(suffix)).encode()
         file = ELECTRON + "static/html/load.html"
         html = archive.read(file).decode()
         for source, target in LOADING_HTML.items():
