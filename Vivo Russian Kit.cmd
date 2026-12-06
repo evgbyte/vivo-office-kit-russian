@@ -1,7 +1,9 @@
 @echo off
-where python.exe >nul 2>nul
+chcp 65001 >nul
+python.exe -c "import sys,tkinter;sys.exit(sys.version_info < (3,12))" >nul 2>nul
 if errorlevel 1 (
-    echo Python 3.11+ with Tcl/Tk is required.
+    echo Это исходники для разработчиков. Для установки скачайте Windows-x64.zip из Releases.
+    echo Распакуйте ZIP целиком и запустите "Vivo Russian Kit.exe".
     pause
     exit /b 1
 )

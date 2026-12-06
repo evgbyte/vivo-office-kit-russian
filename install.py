@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Windows installer, local backups and recoverable file replacement."""
 import argparse
-import ctypes
-from ctypes import wintypes
+import struct
+from datetime import datetime, timezone
 import json
 import msvcrt
 import os
@@ -13,23 +13,12 @@ import subprocess
 import sys
 import uuid
 
-from asar import MAIN, CONTROL, ORIGINAL, ENGLISH, build, sha
+from asar import MAIN, CONTROL, Asar, build, sha
+from profiles import PROFILES, V721
+from localization import VERSION
+from winfiles import checked, probe, describe_error
+from recovery import recover_control
 
-PREVIOUS_RUSSIAN = "b6a2a898c11b2840ce312afaf035ad3ab91b06753306ce32bdc8dd840c8d14bf"
-ALPHA_01_MAIN = "c4027d63144524007604dc1859a771f052dd2f0691102acc3cf96bc96c031ea6"
-ALPHA_02 = {MAIN: "6b14787381885b3262e1efdf6d1458cbbd29d7b36800c794c4df25697b996d8c", CONTROL: "8764eed441c5f22a485324fda52ae0dfcb4afe35d6b846e81b5ff3c929f1cb22"}
-ALPHA_03 = {
-    MAIN: "c7e46f5c53be3005c7de698c2a2a8f430886d347040f3fea962686c4d9b73f05",
-    CONTROL: "c200cb60a9a9722e1d92c149ae7725f4cf604a1f514ca215a26597caea558238",
-}
-ALPHA_04 = {
-    MAIN: "ce80980c8c2ee3aa46c563fc1244b004bd324aeb68fc7e958ef9227b5b995172",
-    CONTROL: ALPHA_03[CONTROL],
-}
-RUSSIAN = {
-    MAIN: "5373597dee8e43cbcc0f32c68afdb2694252981f8dc91fa9dd01beb360721434",
-    CONTROL: ALPHA_04[CONTROL],
-}
 LOCALES = {
     "ru": ("ru_RU", "1049", "vru"),
     "en": ("en_US", "1033", "vus"),
@@ -63,34 +52,69 @@ def settings(data, mode, kind):
     bom = data.startswith(b"\xef\xbb\xbf")
     return text.encode("utf-8-sig" if bom else "utf-8")
 
-def no_processes():
-    system = Path(os.environ["SystemRoot"]) / "System32"
-    result = subprocess.run([system / "tasklist.exe", "/FO", "CSV", "/NH"],
-                            capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    if re.search(rb'^"(?:pcsuite_?|vivocontrol|vivoscreen(?:launcher)?)\.exe"', result.stdout, re.I | re.M):
-        raise RuntimeError("Закройте Office Kit, VivoControl и окно трансляции. Если телефон запускает программу снова, временно разорвите подключение.")
+def processes(root):
+    import csv
+    import ctypes
+    from ctypes import wintypes as w
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    command = Path(os.environ["SystemRoot"]) / "System32/tasklist.exe"
+    output = subprocess.run([command, "/FO", "CSV", "/NH"], capture_output=True, check=True,
+                            creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    names = {"pcsuite.exe", "pcsuite_.exe", "vivocontrol.exe", "vivoscreen.exe", "vivoscreenlauncher.exe", "pcmode.exe"}
+    found = {}
+    for row in csv.reader(output.decode("mbcs", errors="replace").splitlines()):
+        if len(row) < 2 or row[0].lower() not in names:
+            continue
+        pid = int(row[1])
+        handle = kernel.OpenProcess(0x1000, False, pid)
+        if handle:
+            try:
+                size = w.DWORD(32768)
+                buf = ctypes.create_unicode_buffer(size.value)
+                if kernel.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)) and root:
+                    if not Path(buf.value).is_relative_to(root):
+                        continue
+            finally:
+                kernel.CloseHandle(handle)
+        found[pid] = row[0]
+    return found
+
+def no_processes(root=None):
+    running = processes(root)
+    if running:
+        raise RuntimeError("Закройте Vivo через меню трея и окно трансляции. Работают: "
+                           + ", ".join(f"{name} (PID {pid})" for pid,name in running.items()))
+
+def request_close(root):
+    """Ask the selected installation's top-level windows to close normally."""
+    import ctypes
+    from ctypes import wintypes as w
+    pids = processes(root)
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    callback_type = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    user.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    @callback_type
+    def close_window(hwnd, _):
+        pid = w.DWORD()
+        user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids and user.IsWindowVisible(hwnd):
+            user.PostMessageW(hwnd, 0x10, 0, 0)
+        return True
+    user.IsWindowVisible.argtypes = [w.HWND]
+    user.EnumWindows.argtypes = [callback_type, w.LPARAM]
+    user.EnumWindows(close_window, 0)
+
 
 def require_space(folder, required):
     free = shutil.disk_usage(folder).free
     if free < required:
         raise OSError(f"Недостаточно места: нужно {required / 1024**3:.2f} ГБ, доступно {free / 1024**3:.2f} ГБ")
 
-
-def probe(path):
-    if path.is_symlink() or not path.is_file():
-        raise ValueError(f"Ожидался обычный файл: {path.name}")
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    open_file = kernel.CreateFileW
-    open_file.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                          wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
-    open_file.restype = wintypes.HANDLE
-    close = kernel.CloseHandle
-    close.argtypes = [wintypes.HANDLE]
-    handle = open_file(str(path), 0x80000000, 0, None, 3, 0x80, None)
-    if handle == ctypes.c_void_p(-1).value:
-        error = ctypes.get_last_error()
-        raise OSError(error, f"Файл занят или недоступен: {path.name}")
-    close(handle)
 
 def write_new(path, data):
     with path.open("xb") as file:
@@ -120,9 +144,11 @@ def snapshot(source, target, expected):
     return target
 
 class Transaction:
-    def __init__(self, state, paths):
+    def __init__(self, state, paths, version=None, root=None):
         self.journal = state / "pending.json"
         self.paths = paths
+        self.version = version
+        self.root = root
 
     @staticmethod
     def sidecar(path, stamp, kind):
@@ -132,6 +158,8 @@ class Transaction:
         if not self.journal.exists():
             return False
         record = json.loads(self.journal.read_bytes())
+        if self.version and record.get("version", "7.0.6") != self.version:
+            raise ValueError("После прерывания изменилась версия Vivo. Автоматический откат остановлен.")
         stamp = record["id"]
         if not re.fullmatch(r"[a-f0-9]{32}", stamp):
             raise ValueError("Повреждён журнал транзакции")
@@ -147,7 +175,7 @@ class Transaction:
         for key, (before, _) in reversed(list(entries.items())):
             path = self.paths[key]
             if sha(path) != before:
-                os.replace(self.sidecar(path, stamp, "before"), path)
+                checked(lambda: os.replace(self.sidecar(path, stamp, "before"), path), path, "Восстановление файла")
         self.finish(stamp, entries)
         return True
 
@@ -184,23 +212,23 @@ class Transaction:
                 entries[key] = (expected, sha(after))
                 advance("Подготовка файлов")
             log("Проверяю блокировки перед заменой файлов")
-            no_processes()
+            no_processes(self.root)
             for key, (expected, _) in entries.items():
                 probe(self.paths[key])
                 if sha(self.paths[key]) != expected:
                     raise ValueError("Файл изменился перед заменой: " + self.paths[key].name)
             journal_temp.unlink(missing_ok=True)
-            write_new(journal_temp, json.dumps({"id": stamp, "entries": entries}).encode())
+            write_new(journal_temp, json.dumps({"id": stamp, "version": self.version, "entries": entries}).encode())
             os.replace(journal_temp, self.journal)
             try:
                 for key, (expected, after) in entries.items():
                     path = self.paths[key]
                     if after != expected:
-                        no_processes()
+                        no_processes(self.root)
                         probe(path)
                         if sha(path) != expected:
                             raise ValueError(f"Файл изменился перед записью: {path.name}")
-                        os.replace(self.sidecar(path, stamp, "after"), path)
+                        checked(lambda: os.replace(self.sidecar(path, stamp, "after"), path), path, "Замена файла")
                         log(f"Файл заменён: {key}")
                         if sha(path) != after:
                             raise ValueError("Проверка после записи не пройдена: " + path.name)
@@ -216,32 +244,88 @@ class Transaction:
                     path.unlink(missing_ok=True)
                 journal_temp.unlink(missing_ok=True)
 
+def identify(root):
+    config = json.loads((root / "resources/build-config.json").read_bytes())
+    if config.get("IS_EXPORT") is not False:
+        raise ValueError("Этот установщик поддерживает китайские сборки 7.0.6 и 7.2.1.")
+    result = []
+    for part, expected in ((MAIN, "pcsuite"), (CONTROL, "vcontrol")):
+        path = root / part
+        try:
+            def read_package():
+                with path.open("rb") as stream:
+                    return json.loads(Asar(stream).read("package.json"))
+            package = checked(read_package, path, "Определение версии")
+        except (ValueError, KeyError, struct.error) as exc:
+            raise ValueError(f"Повреждён заголовок или манифест {path}") from exc
+        if package.get("name") != expected:
+            raise ValueError(f"Неожиданный компонент в {path}")
+        result.append(package.get("version"))
+    return tuple(result)
+
+
+def diagnose(root):
+    version, control = identify(root)
+    adapter = PROFILES.get(version)
+    if adapter is None or control != "3.0.6":
+        raise ValueError(f"Обнаружены Office Kit {version}, VivoControl {control}. Поддерживаются 7.0.6 и 7.2.1 с VivoControl 3.0.6.")
+    hashes = {}
+    for key, part in (("main", MAIN), ("control", CONTROL)):
+        digest = checked(lambda: sha(root / part), root / part, "Проверка SHA-256")
+        if not adapter.language(part, digest):
+            raise ValueError(f"Office Kit {version}, архив {root / part}: неизвестная SHA-256 {digest}. "
+                             "Скопируйте диагностику для разработчика.")
+        hashes[key] = digest
+    return adapter, hashes
+
+
+def describe(adapter, hashes):
+    names = {"zh":"китайский", "en":"английский", "ru":"русский", "ru-old":"предыдущий русский"}
+    return (f"Office Kit {adapter.version} (CN), VivoControl 3.0.6. Архивы: "
+            + ", ".join(f"{key} — {names[adapter.language(part, hashes[key])]}" for key, part in (("main", MAIN),("control", CONTROL))))
+
+
+def verified_copy(current, saved, legacy, expected):
+    for path in (saved, current, *legacy):
+        if path.is_file() and sha(path) == expected:
+            return snapshot(path, saved, expected)
+    return None
+
+
 def operate(root, profile, mode, log=print, progress=None):
-    version = json.loads((root / "resources/build-config.json").read_bytes())
-    if version.get("IS_EXPORT") is not False:
-        raise ValueError("Поддерживается китайская сборка Office Kit")
+    if mode not in LOCALES:
+        raise ValueError("Неизвестный язык")
+    version, control_version = identify(root)
+    if version not in PROFILES or control_version != "3.0.6":
+        diagnose(root)
     paths = {"main": root / MAIN, "control": root / CONTROL,
              "json": profile / "config.json", "ini": profile / "config.ini"}
     state = root / ".vivo-russian-kit"
+    if not (state / "pending.json").exists():
+        # Reject unknown or damaged builds before creating installer state.
+        diagnose(root)
+    for folder in (state, state / version):
+        if folder.is_symlink() or folder.is_junction():
+            raise ValueError(f"Каталог копий является ссылкой: {folder}")
     state.mkdir(exist_ok=True)
     with (state / "lock").open("a+b") as lock:
+        lock.seek(0)
         try:
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError as exc:
             raise RuntimeError("Уже выполняется другая установка") from exc
-        no_processes()
-        tx = Transaction(state, paths)
+        no_processes(root)
+        tx = Transaction(state, paths, version, root)
         if tx.recover():
             log("Предыдущая незавершённая операция отменена")
-        for path in paths.values():
+        adapter, versions = diagnose(root)
+        if adapter.version != version:
+            raise ValueError("Во время диагностики обновился Vivo Office Kit.")
+        log(describe(adapter, versions))
+        for key,path in paths.items():
             probe(path)
-        versions = {key: sha(path) for key, path in paths.items()}
-        for key, relative in (("main", MAIN), ("control", CONTROL)):
-            allowed = {ORIGINAL[relative], ENGLISH[relative], RUSSIAN[relative], ALPHA_02[relative], ALPHA_03[relative], ALPHA_04[relative]}
-            if relative == MAIN:
-                allowed.update((PREVIOUS_RUSSIAN, ALPHA_01_MAIN))
-            if versions[key] not in allowed:
-                raise ValueError(f"Неподдерживаемый архив {key}. Нужна проверенная версия 7.0.6")
+            if key in ("ini", "json"):
+                versions[key] = sha(path)
         archive_bytes = sum(paths[k].stat().st_size for k in ("main", "control"))
         settings_bytes = sum(paths[k].stat().st_size for k in ("ini", "json"))
         log("Проверяю свободное место")
@@ -251,17 +335,46 @@ def operate(root, profile, mode, log=print, progress=None):
         log("Создаю или проверяю резервные копии архивов")
         originals = {}
         english = {}
+        vault = state / version
+        vault.mkdir(exist_ok=True)
         for key, relative in (("main", MAIN), ("control", CONTROL)):
             current = paths[key]
-            original = current if versions[key] == ORIGINAL[relative] else current.with_name("app.asar.en-kit.bak")
-            saved = state / f"{key}-original.asar"
-            originals[key] = snapshot(original, saved, ORIGINAL[relative])
-            saved = state / f"{key}-english.asar"
-            if versions[key] == ENGLISH[relative] or saved.exists():
-                english[key] = snapshot(current, saved, ENGLISH[relative])
+            expected = adapter.original[relative]
+            saved = vault / f"{key}-original.asar"
+            legacy = [current.with_name("app.asar.en-kit.bak"), state / saved.name]
+            originals[key] = verified_copy(current, saved, legacy, expected)
+            if originals[key] is None and adapter == V721 and relative == CONTROL and versions[key] == adapter.english[relative]:
+                temp = vault / (uuid.uuid4().hex + ".tmp")
+                try:
+                    recover_control(current, temp)
+                    originals[key] = snapshot(temp, saved, expected)
+                finally:
+                    temp.unlink(missing_ok=True)
+            if originals[key] is None:
+                raise ValueError(f"Для {key} требуется проверенный китайский оригинал {version} (SHA-256 {expected}).")
+            saved = vault / f"{key}-english.asar"
+            found = verified_copy(current, saved, [state / saved.name], adapter.english[relative])
+            if found:
+                english[key] = found
+
+        manifest = vault / "backups.json"
+        records = {p.name: sha(p) for p in (*originals.values(), *english.values())}
+        data = {"office":version, "control":control_version, "build":"CN", "kit":VERSION,
+                "archives":records, "verified_utc":datetime.now(timezone.utc).isoformat()}
+        if manifest.is_file():
+            previous = json.loads(manifest.read_bytes())
+            data["created_utc"] = previous.get("created_utc", data["verified_utc"])
+        else:
+            data["created_utc"] = data["verified_utc"]
+        temporary = vault / (uuid.uuid4().hex + ".tmp")
+        try:
+            write_new(temporary, json.dumps(data, indent=2).encode())
+            os.replace(temporary, manifest)
+        finally:
+            temporary.unlink(missing_ok=True)
 
         def russian(target, component, original):
-            if build(original, target, component) != RUSSIAN[component]:
+            if build(original, target, component, adapter) != adapter.russian[component]:
                 raise ValueError("Контрольная сумма русского архива не совпадает")
             with target.open("r+b") as file:
                 os.fsync(file.fileno())
@@ -269,7 +382,7 @@ def operate(root, profile, mode, log=print, progress=None):
         changes = {}
         if mode == "ru":
             for key, component in (("main", MAIN), ("control", CONTROL)):
-                if versions[key] != RUSSIAN[component]:
+                if versions[key] != adapter.russian[component]:
                     changes[key] = (lambda target, part=component, src=originals[key]:
                                     russian(target, part, src), versions[key])
         if mode in ("en", "zh"):
@@ -290,14 +403,14 @@ def operate(root, profile, mode, log=print, progress=None):
         log("Готово. Можно открыть Vivo Office Kit.")
 
 def main():
-    parser = argparse.ArgumentParser(description="Смена языка Vivo Office Kit 7.0.6")
+    parser = argparse.ArgumentParser(description="Смена языка Vivo Office Kit 7.0.6 и 7.2.1")
     parser.add_argument("language", choices=LOCALES)
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     try:
         operate(args.folder.resolve(), Path(os.environ["APPDATA"]) / "pcsuite", args.language)
     except Exception as exc:
-        print(f"Операция остановлена: {exc}", file=sys.stderr)
+        print(f"Операция остановлена: {describe_error(exc)}", file=sys.stderr)
         return 1
     return 0
 
