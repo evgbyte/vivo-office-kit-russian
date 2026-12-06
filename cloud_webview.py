@@ -46,8 +46,28 @@ RULES = {
           "按时间：从新到旧": "Сначала новые"}),
     ],
     "find": [
-        (".footer-area > .member > p", {"共享成员": "Общий доступ"}),
+        (".footer-area > .member > p", {"共享成员": "Участники общего доступа"}),
+        (".ulList > li.lost > p", {"丢失模式": "Режим пропажи"}),
+        (".ulList > li.lock > p", {"锁定屏幕": "Заблокировать экран"}),
+        (".ulList > li.alarm > p", {"播放铃声": "Воспроизвести звук", "播放声音": "Воспроизвести звук"}),
+        (".ulList > li.backup > p", {"数据备份": "Резервное копирование", "备份数据": "Резервное копирование"}),
+        (".ulList > li.clear > p", {"清除设备": "Стереть данные", "清除数据": "Стереть данные"}),
+        (".ulList > li.photo > p", {"查看照片": "Просмотреть фотографии"}),
+        (".ulList > li.instruct > p", {"指令记录": "Журнал команд"}),
+        (".safe-phone > .lookUp", {"查看": "Открыть рекомендации по безопасности"}),
         (".footer-area > .device > p", {"设备": "Устройства"}),
+        (".device-list .header-content > .flex > p", {"设备": "Устройства"}),
+        (".device-list .header-content .safety > .button", {"设备安全攻略": "Рекомендации по безопасности устройства"}),
+        (".device-list .menus .menu-text > span.text", {
+            "播放声音": "Воспроизвести звук", "丢失模式": "Режим пропажи", "锁定屏幕": "Заблокировать экран",
+            "备份数据": "Резервное копирование", "清除数据": "Стереть данные",
+            "撤销清除": "Отменить стирание", "数据已清除": "Данные стёрты"}),
+        (".device-list .tips.bs", {"设备详情": "Сведения об устройстве", "提醒": "Уведомления"}),
+        (".device-list .reminder-device .item > h3", {"上线提醒": "Уведомить при появлении в сети"}),
+        (".device-list .reminder-device .item > p", {
+            "此功能仅在设备离线时使用。": "Функция доступна только тогда, когда устройство не в сети.",
+            "设备上线时发送短信/邮件提醒您。": "Когда устройство появится в сети, вы получите SMS или письмо."}),
+        (".device-list .photo.list-items > h2", {"查看照片": "Просмотреть фотографии"}),
         (".maptypes > span", {"地图": "Карта", "混合": "Гибрид"}),
         (".widget-box p.status", {"正在更新位置...": "Обновление местоположения…",
               "设备未联网或已关机，无法获取定位": "Устройство выключено или вне сети"}),
@@ -73,7 +93,11 @@ function createCloudTranslator(config) {
     function surface(url) {
         try {
             const parsed = new URL(url);
-            if (parsed.origin !== "https://yun.vivo.com.cn" || parsed.username || parsed.password) return;
+            if (parsed.username || parsed.password) return;
+            if (parsed.origin === "https://find.vivo.com.cn") {
+                return parsed.pathname.replace(/\/$/, "") === "/findphone/bound" ? "find" : undefined;
+            }
+            if (parsed.origin !== "https://yun.vivo.com.cn") return;
             return get(routes, parsed.pathname.replace(/\/$/, ""));
         } catch { return undefined; }
     }
@@ -126,7 +150,16 @@ function createCloudTranslator(config) {
                         (count ? " · Выбрано: " + count : "") + right));
         }
         if (key === "find") {
+            visit(doc, ".widget-box p.status", source => {
+                const match = source.trim().match(/^(?:(.+?)\s+)?定位成功$/u);
+                if (!match) return source;
+                const when = match[1] ? localDate(match[1]) + " · " : "";
+                return when + "Местоположение определено";
+            });
             visit(doc, ".findphone.bound p.number.ellipsis + p.number.ellipsis", localDate);
+            visit(doc, ".device-list .position-content > p.number.ellipsis + p.number.ellipsis", localDate);
+            visit(doc, ".device-list .phone-list .number.items > h2[id^=phone0]", source =>
+                source.replace(/^(\s*)SIM 卡(\s*\d*)\s*$/u, "$1SIM-карта$2"));
         }
     }
     return {apply, surface, replaceValue, localDate};
@@ -155,7 +188,7 @@ function update() {
     }, 40);
 }
 function start() {
-    if (!translation.surface(location.href) || !["ru","ru_RU","ru-RU"].includes(lang)) {
+    if (!["ru","ru_RU","ru-RU"].includes(lang)) {
         if (observer) observer.disconnect();
         observer = undefined;
         return;
@@ -167,7 +200,7 @@ function start() {
     }
     update();
 }
-if (translation.surface(location.href)) {
+if (["https://yun.vivo.com.cn", "https://find.vivo.com.cn"].includes(location.origin)) {
     const {ipcRenderer} = require("electron");
     for (const channel of ["common-data-update", "lang-change"]) {
         ipcRenderer.on(channel, (_event, data) => {
@@ -179,7 +212,11 @@ if (translation.surface(location.href)) {
     }
     window.addEventListener("DOMContentLoaded", start, {once:true});
     window.addEventListener("popstate", start);
-    window.addEventListener("pagehide", () => { if (observer) observer.disconnect(); });
+    window.addEventListener("pageshow", start);
+    window.addEventListener("pagehide", () => {
+        if (observer) observer.disconnect();
+        observer = undefined;
+    });
 }
 '''
     return data + ("\n;(()=>{\n" + cloud_script() + runtime + "\n})();\n").encode()
