@@ -18,5 +18,9 @@
 | AI tools | BlueLM, Xiao V Claw |
 
 | Cloud Browser categories | Веб-страницы, Новости, Видео, Романы |
-| Find Device UI | Устройства, Общий доступ, Карта, Гибрид |
+| Find Device UI | Устройства, Участники общего доступа, Карта, Гибрид |
 | BlueLM reasoning | Анализ (R1) |
+
+| Lost mode / erase data / cancel erase | Режим пропажи / Стереть данные / Отменить стирание |
+| Online reminder | Уведомить при появлении в сети |
+| Phone screenshot / PC screenshot | Снимок экрана телефона / Снимок экрана на ПК |
