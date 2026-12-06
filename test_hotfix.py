@@ -1,12 +1,27 @@
 # SPDX-License-Identifier: MIT
 import unittest
 
-from localization import patch_live_labels
+from localization import AUTHOR_LINKS, patch_author_credit, patch_live_labels
 from native_mirror import patch_mirror_launch
 from profiles import MAIN, V721
 
 
 class LiveLabelTests(unittest.TestCase):
+    def test_author_credit_preserves_vendor_version_actions(self):
+        footer = 'l("div",{class:e.$["renew-bottom"]},[l("div",{class:e.$["bottom-content"]},['
+        original = ('openBrowser(e,a){var i,n,t,o;return a} ' + footer
+                    + 'l("button",{on:{click:e.upEdition}}),e._v("Copyright © vivo")])])')
+        updated = patch_author_credit(original)
+        self.assertIn("Разработчик русификатора — Евгений Иванов", updated)
+        self.assertIn("click:e.upEdition", updated)
+        self.assertIn("Copyright © vivo", updated)
+        self.assertIn("openBrowser(e,a){var i,n,t,o;return a}", updated)
+        for label, url in AUTHOR_LINKS:
+            self.assertIn(f'href:"{url}"', updated)
+            self.assertIn(f'e._v("{label}")', updated)
+        with self.assertRaises(ValueError):
+            patch_author_credit(updated)
+
     def test_existing_russian_installation_can_upgrade(self):
         old = '1518cd106308fd48fdc3cf23230b520f88663c9074cf769b0758dd93cf3f564f'
         self.assertEqual(V721.language(MAIN, old), 'ru-old')

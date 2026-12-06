@@ -1,4 +1,6 @@
-# Русификатор Vivo Office Kit · Vivo Russian Kit v0.6.1-alpha.2
+# Русификатор Vivo Office Kit · Vivo Russian Kit v0.6.1-alpha.3
+
+Локальная v0.6.1-alpha.3 добавляет имя автора русификатора и его контакты в раздел «Версия». Ссылки на скачивание ниже ведут к опубликованной v0.6.1-alpha.2.
 
 [English README](README.en.md)
 

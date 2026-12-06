@@ -1,4 +1,6 @@
-# Vivo Russian Kit · v0.6.1-alpha.2
+# Vivo Russian Kit · v0.6.1-alpha.3
+
+The local v0.6.1-alpha.3 build adds the localization author and contact links to the Version panel. The download links below point to the published v0.6.1-alpha.2.
 
 [Русский README](README.md)
 

@@ -23,7 +23,11 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.6.1-alpha.2"
+VERSION = "v0.6.1-alpha.3"
+AUTHOR_LINKS = (
+    ("Telegram", "https://t.me/evgeny9149"),
+    ("GitHub", "https://github.com/evgbyte"),
+)
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -101,6 +105,29 @@ FILE_SIDEBAR_721 = """
 .fm-side-bar .leftbar-menu-item:not(.only-icon) .left .name[data-v-6a8b707c] {
     white-space: normal;
     overflow-wrap: anywhere;
+}
+"""
+
+AUTHOR_CSS_721 = """
+.vivo-russian-kit-version-footer {
+    margin-block-start: 52px;
+}
+.vivo-russian-kit-author {
+    margin: 0 12px 12px;
+    color: var(--text-1);
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.4;
+}
+.vivo-russian-kit-author-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 14px;
+}
+.vivo-russian-kit-author-links a {
+    color: var(--main_blue);
+    text-decoration: underline;
 }
 """
 
@@ -296,6 +323,31 @@ def patch_live_labels(leaf, text):
     return text
 
 
+def patch_author_credit(text):
+    footer = 'l("div",{class:e.$["renew-bottom"]},[l("div",{class:e.$["bottom-content"]},['
+    opener = "openBrowser(e,a){var i,n,t,o;"
+    links = []
+    for label, url in AUTHOR_LINKS:
+        destination = json.dumps(url)
+        links.append(f'l("a",{{attrs:{{href:{destination}}},'
+                     f'on:{{click:function(a){{return e.openRussianKitAuthor(a,{destination})}}}}}},'
+                     f'[e._v({json.dumps(label)})])')
+    credit = (
+        'l("div",{staticClass:"vivo-russian-kit-author"},['
+        'l("div",[e._v("Разработчик русификатора — Евгений Иванов")]),'
+        'l("div",{staticClass:"vivo-russian-kit-author-links"},[' + ",".join(links) + '])]),'
+    )
+    updated_footer = footer.replace('class:e.$["renew-bottom"]',
+                                    'staticClass:"vivo-russian-kit-version-footer",class:e.$["renew-bottom"]')
+    allowed = json.dumps([url for _, url in AUTHOR_LINKS])
+    method = (
+        'openRussianKitAuthor(e,url){'
+        f'if(!process.env.IS_WEB&&{allowed}.includes(url)){{e.preventDefault();l(4).shell.openExternal(url)}}'
+        '}'
+    )
+    return splice_once(splice_once(text, footer, updated_footer + credit), opener, method + opener)
+
+
 def changes_for(archive, control, profile=V706):
     from asar import TARGETS, patch_js
     from audit import bundled
@@ -364,6 +416,8 @@ def changes_for(archive, control, profile=V706):
             patched = patch_live_labels(live_leaf, patched)
             if profile == V721:
                 patched = patch_mirror_launch(Path(filename).name, patched)
+                if leaf == "renderer":
+                    patched = patch_author_credit(patched)
         if patched != text:
             changes[filename] = patched.encode()
     if not control:
@@ -383,6 +437,8 @@ def changes_for(archive, control, profile=V706):
         changes[filename] = (css + css_rules(SETTINGS_CSS)).encode()
         if profile.modern:
             changes[filename] += css_rules(SETTINGS_LAYOUT_721 + FILE_SIDEBAR_721).encode()
+        if profile == V721:
+            changes[filename] += AUTHOR_CSS_721.encode()
         record_css = css_file("125.60ea279b.css")
         rules = RECORD_CSS_721 if profile.modern else RECORD_CSS_706
         changes[record_css] = archive.read(record_css) + css_rules(rules).encode()
