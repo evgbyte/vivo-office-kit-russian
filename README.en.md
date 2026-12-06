@@ -1,3 +1,7 @@
+# Local test build v0.6.0-alpha.2 for Office Kit 7.2.1 CN
+
+The small action buttons in Sync, General settings and BlueLM now fit their Russian labels with padding on both sides.
+
 # Local test build v0.6.0-alpha.1
 
 This update for CN 7.2.1 fixes the verified recorder, settings, sync panel and photo backup captions. Screen mirroring launched from Office Kit uses a child-specific profile to select the built-in Russian catalog. The normal English rollback restores the original launch code. See [native details](VIVOSCREEN-RESEARCH.md).

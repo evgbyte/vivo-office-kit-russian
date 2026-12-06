@@ -23,7 +23,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.6.0-alpha.1"
+VERSION = "v0.6.0-alpha.2"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -61,6 +61,23 @@ SETTINGS_CSS = """
     flex: 1 1 auto !important; min-width: 0; width: auto !important;
 }
 .pcScreen_screen_2vp1O .list-text-explain { white-space: normal; overflow-wrap: anywhere; }
+"""
+
+SETTINGS_BUTTONS_721 = """
+/* These controls have inline widths of 48 or 50px, including the backup path tooltip's button. */
+.file-item[data-v-fc27b3a4] .vivo-btn.primary.small,
+.file-item[data-v-2d9672d8] .vivo-btn.primary.small,
+.v-talk-setup .vivo-btn.primary.small {
+    min-width: max-content;
+    flex: none;
+    white-space: nowrap;
+}
+.file-item[data-v-fc27b3a4] .vivo-btn.primary.small .btn-text,
+.file-item[data-v-2d9672d8] .vivo-btn.primary.small .btn-text,
+.v-talk-setup .vivo-btn.primary.small .btn-text {
+    width: auto;
+    padding-inline: 10px;
+}
 """
 
 RECORD_CSS_706 = """
@@ -334,6 +351,8 @@ def changes_for(archive, control, profile=V706):
         filename = css_file("118.6bfeb833.css")
         css = archive.read(filename).decode()
         changes[filename] = (css + css_rules(SETTINGS_CSS)).encode()
+        if profile == V721:
+            changes[filename] += SETTINGS_BUTTONS_721.encode()
         record_css = css_file("125.60ea279b.css")
         rules = RECORD_CSS_706 if profile == V706 else RECORD_CSS_721
         changes[record_css] = archive.read(record_css) + rules.encode()
