@@ -33,7 +33,7 @@ for name in reader.toc:
         pyz = reader.open_embedded_archive(name)
         for module in pyz.toc:
             scan(module, pyz.extract(module, raw=True))
-        assert {'desktop','install','localization','reviewed','surfaces','cloud_webview','extra_windows','profiles','winfiles','recovery'} <= pyz.toc.keys()
+        assert {'desktop','install','localization','reviewed','surfaces','cloud_webview','extra_windows','profiles','winfiles','recovery','native_mirror'} <= pyz.toc.keys()
 with zipfile.ZipFile(dest, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=8) as z:
     for source in sorted(stage.rglob('*')):
         if not source.is_file():

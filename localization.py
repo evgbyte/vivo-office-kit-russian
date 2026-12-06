@@ -10,7 +10,8 @@ from desktop import TEXT, patch_desktop
 from cloud_webview import localized_preload
 from extra_windows import COPY, CSS_SUFFIX, LOADING_HTML
 from reviewed import POLISH, patch_reviewed
-from surfaces import STRINGS
+from native_mirror import patch_mirror_launch
+from surfaces import STRINGS, PRODUCTS, SYNC_TIME, display_map
 from audit import MODULES, LITERAL, ESCAPE, unescape
 
 ELECTRON = "dist/electron/"
@@ -22,7 +23,7 @@ PLACEHOLDER = re.compile(
 )
 VISIBLE = re.compile(r'(?P<prefix>\._v\(|\bplaceholder:)(?P<literal>"(?:\\.|[^"\\])*")')
 TINY = "static/tinymce/202609111200/langs/"
-VERSION = "v0.6.0-alpha"
+VERSION = "v0.6.0-alpha.1"
 SETTINGS_CSS = """
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .left-sidebar-inner { min-width: 154px; }
 .left-sidebar.win-layout:not(.collapse-layout):not(.ex) .section-center { padding-inline: 14px; }
@@ -220,6 +221,40 @@ def standalone_russian(index, chinese, russian, translate):
     return splice_once(index, "],{", "],{" + ",".join(modules) + ",")
 
 
+def patch_live_labels(leaf, text):
+    """Match the 7.2.1 display expressions observed on the connected Windows client."""
+    if leaf == "134.js":
+        return splice_once(text, '{3:"无电话录音",4:"无应用通话录音"}[this.currentCategory]',
+                           '{3:"Нет записей звонков",4:"Нет записей звонков в приложениях"}[this.currentCategory]')
+    if leaf == "app-modules.js":
+        text = splice_once(text, 'id:"recycle",label:"最近删除",icon:"leftbar-delete"',
+                           'id:"recycle",label:"Недавно удалённые",icon:"leftbar-delete"')
+        return splice_once(text, 'let f=`自动备份${d}照片`,m=""',
+                           'let f=d==="手机"?"Автокопирование фото с телефона":"Автокопирование фото с планшета",m=""')
+    if leaf != "renderer.js":
+        return text
+    text = splice_once(text, 'e.isLoginType()?a.value?"已开启":"未开启":"未登录"',
+                       'e.isLoginType()?a.value?"Включено":"Выключено":"Требуется вход"')
+    text = splice_once(text, 'e._v("Пойти"+e._s(e.subTitleBySystem))',
+                       'e._v("Открыть настройки Windows")')
+    text = splice_once(text, 'staticClass:"module-name"},[e._v(e._s(a.name))]',
+                       'staticClass:"module-name"},[e._v(e._s(' + display_map("a.name", PRODUCTS) + '))]')
+    start = 'formatSyncTime(e){if(!e)return"";'
+    end = 'get hasFailedModules(){'
+    if text.count(start) != 1 or text.count(end) != 1:
+        raise ValueError("Не найден формат времени синхронизации 7.2.1")
+    left = text.index(start)
+    right = text.index(end, left)
+    text = text[:left] + 'formatSyncTime(e){return (' + SYNC_TIME + ')(e,Date.now())}' + text[right:]
+    for source, target in (('return"正在同步";case h.ModuleSyncStatusEnum.SUCCESS',
+                            'return"Синхронизация";case h.ModuleSyncStatusEnum.SUCCESS'),
+                           ('this.formatSyncTime(e.time)||"正在同步"', 'this.formatSyncTime(e.time)||"Синхронизация"'),
+                           ('case h.ModuleSyncStatusEnum.FAILED:return"同步失败"', 'case h.ModuleSyncStatusEnum.FAILED:return"Сбой синхронизации"'),
+                           ('case h.ModuleSyncStatusEnum.ABNORMAL:return"同步异常"', 'case h.ModuleSyncStatusEnum.ABNORMAL:return"Ошибка синхронизации"')):
+        text = splice_once(text, source, target)
+    return text
+
+
 def changes_for(archive, control, profile=V706):
     from asar import TARGETS, patch_js
     from audit import bundled
@@ -283,6 +318,8 @@ def changes_for(archive, control, profile=V706):
                 role = ELECTRON + str(profile.chunks.get(int(leaf), 9000)) + ".js"
             patched = patch_reviewed(role, patch_desktop(role, text))
             patched = patch_visible(patched, lambda value: COPY.get(value) or TEXT.get(value) or translate(value))
+        if not control and profile == V721:
+            patched = patch_mirror_launch(Path(filename).name, patch_live_labels(Path(filename).name, patched))
         if patched != text:
             changes[filename] = patched.encode()
     if not control:

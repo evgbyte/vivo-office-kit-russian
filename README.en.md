@@ -1,3 +1,9 @@
+# Local test build v0.6.0-alpha.1
+
+This update for CN 7.2.1 fixes the verified recorder, settings, sync panel and photo backup captions. Screen mirroring launched from Office Kit uses a child-specific profile to select the built-in Russian catalog. The normal English rollback restores the original launch code. See [native details](VIVOSCREEN-RESEARCH.md).
+
+---
+
 # Vivo Russian Kit · v0.6.0-alpha
 
 A Windows x64 test build for **Chinese Vivo Office Kit 7.0.6 and 7.2.1** with VivoControl 3.0.6. The patch localizes Electron and VivoControl. The Chinese edition still selects Chinese in vivoScreen and PCMode. A real phone session remains part of acceptance testing. [Русский README](README.md) · [Native research](VIVOSCREEN-RESEARCH.md)
