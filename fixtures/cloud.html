@@ -1,0 +1,49 @@
+<!doctype html><meta charset="UTF-8"><title>Контроль</title>
+<div class="logo-title"><h2>联系人</h2></div>
+<li class="itemcontent"><i class="icon-all"></i><p>所有联系人（5）</p></li>
+<li class="itemcontent"><i class="icon-my"></i><p id="private">所有联系人（5）</p></li>
+<input placeholder="搜索联系人" value="Проверочный контакт">
+<div class="record-left-menu"><div class="left-menu-item"><p>网页<span>（0）</span></p></div>
+<div class="left-menu-item"><p>号码黑名单<span>（2）</span></p></div></div>
+<div class="leftmenu"><div class="left-menu-item">全部文件</div></div>
+<div class="button-list"><button class="button">新建文件夹</button></div>
+<div class="sort-bar"><span class="db-label">按名称</span></div>
+<div class="footer-area"><div class="device"><p>设备</p></div></div>
+<div class="maptypes"><span>地图</span></div>
+<div class="findphone bound"><p class="number ellipsis">2026年10月02日 12:57</p>
+<p class="number ellipsis" id="date">2026年10月02日 12:57</p></div>
+<section class="device-list"><div class="menus"><div class="menu-text"><span class="text">清除数据</span></div></div>
+<div class="header-content"><div class="flex"><p>设备</p></div><div class="safety"><div class="button">设备安全攻略</div></div></div>
+<div class="phone-list"><div class="number items"><h2 id="phone01">SIM 卡 2</h2><p id="ph">示例</p></div></div>
+<div class="reminder-device"><div class="item"><h3>上线提醒</h3></div></div>
+<div class="widget-box"><p class="status">2026年12月06日 9:05 定位成功</p></div></section><script>
+/* ENGINE */
+for (const path of ["/contacts","/browser","/messageIntercept","/clouddisk/all","/findphone/bound"]) {
+    translation.apply(document,"https://yun.vivo.com.cn"+path,"ru_RU");
+}
+translation.apply(document, "https://find.vivo.com.cn/findphone/bound","ru_RU");
+const checks = [
+ document.querySelector(".menus .text").textContent==="Стереть данные",
+ document.querySelector(".device-list .flex > p").textContent==="Устройства",
+ document.querySelector(".safety .button").textContent==="Рекомендации по безопасности устройства",
+ document.querySelector("#phone01").textContent==="SIM-карта 2",
+ document.querySelector("#ph").textContent==="示例",
+ document.querySelector(".item > h3").textContent==="Уведомить при появлении в сети",
+ document.querySelector(".widget-box .status").textContent==="06.12.2026 09:05 · Местоположение определено",
+ translation.surface("https://find.vivo.com.cn/login")===undefined,
+   document.querySelector(".icon-all + p").textContent === "Все контакты (5)",
+   document.querySelector("#private").textContent === "所有联系人（5）",
+   document.querySelector("input").value === "Проверочный контакт",
+   document.querySelector("input").placeholder === "Поиск контактов",
+   document.querySelector(".record-left-menu div:first-child p").textContent === "Веб-страницы（0）",
+   document.querySelector(".record-left-menu div:nth-child(2) p").textContent === "Чёрный список（2）",
+   document.querySelector(".leftmenu .left-menu-item").textContent === "Все файлы",
+   document.querySelector(".button").textContent === "Создать папку",
+   document.querySelector(".db-label").textContent === "По имени",
+   document.querySelector(".device p").textContent === "Устройства",
+   document.querySelector(".maptypes span").textContent === "Карта",
+   document.querySelector(".number:first-child").textContent === "2026年10月02日 12:57",
+   document.querySelector("#date").textContent === "02.10.2026 12:57",
+];
+document.body.setAttribute("data-check-count", checks.filter(Boolean).length + "/" + checks.length);
+</script>

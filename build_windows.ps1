@@ -9,7 +9,7 @@ try {
     python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name 'Vivo Russian Kit' --add-data "${supplement}:." --distpath $Destination --workpath (Join-Path $Destination 'build') --specpath $Destination gui.py
     if ($LASTEXITCODE -ne 0) { throw 'Сборка установщика завершилась ошибкой.' }
     $stage = Join-Path $Destination 'Vivo Russian Kit'
-    Copy-Item -LiteralPath 'README.md','README.en.md','LICENSE','LICENSE-BENHUR2A.txt','CHANGELOG.md','VALIDATION.md','LOCALIZATION-AUDIT.md','GLOSSARY.md','ARCHITECTURE.md','UI-DEFECTS.md','KNOWN-ISSUES.md','BUILD.md' -Destination $stage
+    Copy-Item -LiteralPath 'README.md','README.en.md','LICENSE','LICENSE-BENHUR2A.txt','CHANGELOG.md','VALIDATION.md','LOCALIZATION-AUDIT.md','GLOSSARY.md','ARCHITECTURE.md','UI-DEFECTS.md','KNOWN-ISSUES.md','BUILD.md','COMPATIBILITY.md','INSTALLER-VALIDATION.md','TROUBLESHOOTING.md','VERSION-ADAPTERS.md','VIVOSCREEN-RESEARCH.md' -Destination $stage
     Copy-Item -LiteralPath 'licenses' -Destination $stage -Recurse
     $zip = Join-Path $Destination "Vivo-Russian-Kit-$version-Windows-x64.zip"
     python -X utf8 pack_windows.py $stage $zip

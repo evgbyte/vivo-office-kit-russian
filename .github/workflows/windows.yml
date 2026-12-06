@@ -13,8 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python -m py_compile asar.py audit.py cloud_webview.py desktop.py extra_windows.py gui.py install.py inspect_native.py localization.py reviewed.py surfaces.py
+      - run: python -X utf8 -m compileall -q .
       - run: python -X utf8 -m unittest -v
+      - run: python -X utf8 verify_browser.py
       - run: python -m pip install pyinstaller==6.22.3
       - run: ./build_windows.ps1
       - uses: actions/upload-artifact@v4
